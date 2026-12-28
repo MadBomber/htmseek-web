@@ -33,15 +33,20 @@ module Htmseek
         told.lazy.filter_map { day(it) }.first || day(address[DATED] && $~.captures.join("-")) || written(page)
       end
 
-      # @return [Date, nil] the date that stands by itself on the page, or that does so most often;
+      # @return [Date, nil] of an article, the date that stands by itself on the page, or that does so most often;
       #   of several that are alike, nobody knows which it is
       def written(page)
+        return unless article?(page)
+
         told = page.css("body *").select { it.element_children.empty? }.filter_map { it.text.gsub(/[[:space:]]+/, " ").strip[WRITTEN, 1] }
         (first, most), (_, next_most) = told.tally.max_by(2, &:last)
         Date.parse(first) if first && most != next_most
       rescue Date::Error
         nil
       end
+
+      # @return [Boolean] whether somebody wrote it at one time. A first page has dates too, but of other pages
+      def article?(page) = names(page).any? || !page.at("meta[property='og:type'][content=article]").nil?
 
       # @return [Array<String>] names, each once
       def names(page)

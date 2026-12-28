@@ -66,8 +66,11 @@ class WebPageTest < Minitest::Test
   end
 
   def test_a_date_that_only_people_read
-    assert_equal Date.new(2024, 5, 28), document("<div>May 28,&nbsp;2024</div><p>Text.</p><div>May 28, 2024</div>").date
-    assert_nil document("<div>May 28, 2024</div><p>Text.</p><div>May 29, 2024</div>").date
+    author = "<meta name='author' content='Ann Lee'>"
+
+    assert_equal Date.new(2024, 5, 28), document("#{author}<div>May 28,&nbsp;2024</div><p>Text.</p><div>May 28, 2024</div>").date
+    assert_nil document("#{author}<div>May 28, 2024</div><p>Text.</p><div>May 29, 2024</div>").date
+    assert_nil document("<div>May 28, 2024</div><p>A first page with one of its articles.</p>").date
   end
 
   def test_dates_and_data_that_are_none
