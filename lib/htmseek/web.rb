@@ -19,4 +19,4 @@ module Htmseek
   end
 end
 
-%w[address markdown hidden content byline noted page sitemap site trail finds crawl source].each { require_relative "web/#{it}" }
+%w[address in_time tree markdown hidden content byline noted page sitemap site trail finds crawl source].each { require_relative "web/#{it}" }

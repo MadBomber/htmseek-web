@@ -63,7 +63,7 @@ module Htmseek
       private
 
       def allow(address)
-        raise Http::Elsewhere, "#{Http::Address.shown(address)} is not below #{start}. If that is the site you mean, attach that address" unless below?(address)
+        raise Http::Elsewhere, "#{Http::Address.shown(address)} is not below #{Http::Address.shown(start)}. If that is the site you mean, attach that address" unless below?(address)
       end
     end
   end

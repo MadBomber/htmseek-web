@@ -1,20 +1,21 @@
 # frozen_string_literal: true
 
-require "nokogiri"
-
 module Htmseek
   module Web
     # One page of a website, read
     class Page
       # Between the title of a page and the name of its site
-      BETWEEN = /\s+[|\u2013\u2014\u00b7\u00bb-]\s+/
+      BETWEEN = / [|\u2013\u2014\u00b7\u00bb-] /
+
+      # Links that are followed from one page, and letters of a link: a longer one is none
+      MOST = 2_000
 
       # @param reply [Http::Reply]
-      # @raise [Http::Refused] when it is nested too deeply, or has too many attributes
+      # @raise [Http::Refused] when it is nested too deeply, has too many parts, or takes too long
       def initialize(reply)
         @reply = reply
-        @html  = Nokogiri::HTML5(reply.text)
-        @seen  = Hidden.without(@html)
+        @html  = InTime.call(address) { Tree.read(reply.text) }
+        @seen  = InTime.call(address) { Hidden.without(@html) }
       rescue ArgumentError => e
         raise Http::Refused, "#{Http::Address.shown(address)} cannot be read as a page: #{e.message}"
       end
@@ -29,14 +30,18 @@ module Htmseek
       def links
         return [] if asks?("nofollow")
 
-        base = Address.tidy(@html.at("base[href]")&.[]("href"), address) || address
-        @html.css("a[href]:not([href^='#'])").reject { it["rel"].to_s.match?(/\bnofollow\b/i) }
-             .filter_map { Address.tidy(it["href"], base) }.uniq
+        InTime.call(address) do
+          base = Address.tidy(@html.first("base") { it["href"] }&.[]("href"), address) || address
+          hrefs.first(MOST).filter_map { Address.tidy(it, base) }.uniq
+        end
       end
+
+      # @return [Boolean] whether it has more links than are followed
+      def more_links? = hrefs.size > MOST
 
       # @return [String, nil] another address that the page gives as its own
       def other
-        own = Address.tidy(@html.at("link[rel=canonical][href]")&.[]("href"), address)
+        own = Address.tidy(@html.first("link") { it["rel"] == "canonical" && it["href"] }&.[]("href"), address)
         own unless own == address
       end
 
@@ -45,20 +50,19 @@ module Htmseek
       # @raise [Htmseek::Skip] when it is nothing to keep
       # @raise [Thin] when it has no text, or hardly any
       def document(least: 0)
-        check(least)
-
-        Document.new(title:, text:, address:, date: Byline.date(@html, address), facets: { "site" => site },
-                     people: Byline.names(@html).map { Person.new(name: it) }, note: Noted.of(@reply))
+        InTime.call(address) do
+          check(least)
+          whole
+        end
       end
 
       # @return [String] its heading, or else what its head says, or else its address
       def title
-        headline = @html.at("head title, title")&.text.to_s.split(BETWEEN).first # without the name of the site
         @title ||= [ heading, meta("og:title"), headline ].compact.map { squeeze(it) }.find { !it.empty? } || address
       end
 
       # @return [String] Markdown, without the title at its start
-      def text = @text ||= content ? Markdown.of(content).sub(/\A#+ #{Regexp.escape(title)}\s*(?:\n+|\z)/, "") : ""
+      def text = @text ||= content ? untitled(Markdown.of(content.root)) : ""
 
       # @return [String] the name of the site, or else of its server
       def site
@@ -67,6 +71,28 @@ module Htmseek
       end
 
       private
+
+      def whole
+        Document.new(title:, text:, address:, date: Byline.date(@html, address), facets: { "site" => site },
+                     people: Byline.names(@html).map { Person.new(name: it) }, note: Noted.of(@reply))
+      end
+
+      def untitled(text)
+        mark = "#{text[/\A#+ /]}#{title}"
+        return text unless text.start_with?("#") && text.start_with?(mark)
+
+        rest = text[mark.length..]
+        rest.match?(/\A\s*(?:\n|\z)/) ? rest.lstrip : text
+      end
+
+      def hrefs
+        @hrefs ||= @html.elements.select { link?(it) }.map { it["href"] }
+      end
+
+      def link?(element)
+        href = element["href"]
+        element.name == "a" && href && !href.start_with?("#") && href.length <= MOST && !element["rel"].to_s.match?(/\bnofollow\b/i)
+      end
 
       def check(least)
         error, reason = if asks?("noindex") then [ Skip, "asks not to be indexed" ]
@@ -81,14 +107,17 @@ module Htmseek
 
       # The heading of the text, if there is only one
       def heading
-        [ content, @seen ].compact.lazy.map { it.css("h1") }.find(&:one?)&.text
+        [ content, @seen ].compact.lazy.map { |tree| tree.elements.select { it.name == "h1" } }.find(&:one?)&.first&.text
       end
 
-      def meta(property) = @html.at("meta[property='#{property}'], meta[name='#{property}']")&.[]("content")
+      # The title of the page without the name of the site
+      def headline = @html.first("title")&.text.to_s.gsub(/\s+/, " ").split(BETWEEN).first
+
+      def meta(property) = @html.first("meta") { [ it["property"], it["name"] ].include?(property) }&.[]("content")
 
       # @param word [String] "noindex" or "nofollow"
       def asks?(word)
-        told = [ @reply.headers["x-robots-tag"], *@html.css("meta[name]").select { it["name"].casecmp?("robots") }.map { it["content"] } ].join(",").downcase
+        told = [ @reply.headers["x-robots-tag"], *@html.elements.select { it.name == "meta" && it["name"].to_s.casecmp?("robots") }.map { it["content"] } ].join(",").downcase
         told.match?(/\b(?:#{word}|none)\b/)
       end
 

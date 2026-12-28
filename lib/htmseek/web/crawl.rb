@@ -12,6 +12,7 @@ module Htmseek
         @site  = site
         @trail = Trail.new(site.start, depth)
         @finds = Finds.new(least)
+        @known = Hash.new { |known, address| known[address] = site.page?(address) } # the same links are on every page
       end
 
       # @return [Hash{String => StandardError}] pages in doubt, and why
@@ -36,8 +37,9 @@ module Htmseek
       def visit(address, distance)
         page = @site.page(address)
         arrive(address, page)
-        @trail.add(readable([ page.other ].compact), distance)
-        @trail.add(readable(page.links), distance + 1)
+        @trail.add(readable(address, [ page.other ].compact), distance)
+        @trail.add(readable(address, page.links), distance + 1)
+        @trail.break_off if page.more_links?
       rescue Unavailable
         raise
       rescue StandardError => e
@@ -55,12 +57,13 @@ module Htmseek
       # @param address [String] what was asked for. The page may have come from another one
       def arrive(address, page)
         found = page.address
-        miss(address, Http::Elsewhere.new("#{address} leads to #{found} for now")) unless page.lasting?
+        miss(address, Http::Elsewhere.new("#{Http::Address.shown(address)} leads to #{Http::Address.shown(found)} for now")) unless page.lasting?
         @finds.keep(page) if found == address || !@trail.seen?(found)
         @trail.see(found)
       end
 
-      def readable(addresses) = addresses.select { @site.page?(it) }
+      # @param address [String] of the page that these are on
+      def readable(address, links) = InTime.call(address) { links.select { @known[it] } }
     end
   end
 end

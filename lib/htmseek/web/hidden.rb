@@ -1,66 +1,87 @@
 # frozen_string_literal: true
 
-require "nokogiri"
+require "strscan"
 
 module Htmseek
   module Web
-    # Takes out of a page what its readers do not see, as far as the page itself says so:
-    # text that only machines find may be meant to give orders to them
+    # Takes out of a page what its readers do not see, as far as the page itself says so in a
+    # simple way: text that only machines find may be meant to give orders to them. It makes such
+    # text rarer. It keeps nobody out who wants to hide some
     module Hidden
       # What a style says of being seen. The last one counts
       DISPLAY = /(?:\A|;)\s*display\s*:\s*([\w-]+)/i
 
-      # Of the page's own style sheets: letters read, and rules tried on the page
+      # Letters read of the page's own style sheets
       LONGEST = 200_000
-      MOST    = 500
+
+      # The selectors that are looked at: p, .low, #x, p.low and p#x. Any other could cost
+      # more time than there is, and is passed over
+      SIMPLE = /\A(?:[a-z][a-z0-9-]*)?(?:[.#][\w-]+)?\z/i
+
+      # Several names of one element, such as .tab.open. Such a rule may only show: the last name counts
+      SEVERAL = /\A[\w-]*(?:[.#][\w-]+)*([.#][\w-]+)\z/
 
       module_function
 
-      # @param page [Nokogiri::HTML5::Document]
-      # @return [Nokogiri::HTML5::Document] a copy; the page stays as it is
-      def without(page)
-        copy = page.dup
-        [ *marked(copy), *styled(copy) ].each { it.unlink unless %w[html body].include?(it.name) }
-        copy
+      # @param tree [Tree]
+      # @return [Tree]
+      def without(tree)
+        rules = rules(sheet(tree))
+        tree.without { |element| element.name != "body" && hidden?(element, rules) }
       end
 
-      # What says so by itself
-      def marked(page)
-        page.css("[hidden], [aria-hidden], [style]").select do |node|
-          node.key?("hidden") || node["aria-hidden"].to_s.strip.casecmp?("true") || display(node["style"]) == "none"
-        end
+      # @param element [Tree::Element]
+      # @param rules [Hash{String => String}] selector => display
+      def hidden?(element, rules)
+        return true if element["hidden"] || element["aria-hidden"].to_s.strip.casecmp?("true")
+
+        own = display(element["style"])
+        own ? own == "none" : ruled(element, rules).uniq == [ "none" ]
       end
 
-      # What a rule of the page hides, and neither another rule nor its own style shows
-      def styled(page)
-        hiding, showing = rules(sheet(page)).first(MOST).partition { |_, display| display == "none" }
-        return [] if hiding.empty?
+      # @return [Array<String>] what the rules say that count most: those for its id, for its classes, or for its name
+      def ruled(element, rules)
+        return [] if rules.empty?
 
-        hidden, shown = [ hiding, showing ].map { found(page, it) }
-        (hidden - shown).reject { display(it["style"]) }
+        name  = element.name
+        marks = [ [ *element["id"]&.then { "##{it}" } ], element.classes.map { ".#{it}" } ].map { |own| own + own.map { "#{name}#{it}" } }
+        [ *marks, [ name ] ].lazy.map { rules.values_at(*it).compact }.find(&:any?) || []
       end
 
       # @param style [String, nil] such as "color: red; display: none"
       # @return [String, nil]
-      def display(style) = style.to_s.gsub(%r{/\*[^*]*\*/}, "").scan(DISPLAY).last&.first&.downcase
+      def display(style) = (plain(style[0, LONGEST]).scan(DISPLAY).last&.first&.downcase if style)
 
       # @return [String] the style sheets that count on a screen
-      def sheet(page)
-        page.css("style").select { it["media"].to_s.match?(/\A\s*(?:all|screen)?\s*\z/i) }.map(&:text).join("\n")[0, LONGEST].gsub(%r{/\*[^*]*(?:\*(?!/)[^*]*)*\*/}, "")
+      def sheet(tree)
+        sheets = tree.elements.select { it.name == "style" && it["media"].to_s.strip.match?(/\A(?:all|screen)?\z/i) }
+        plain(sheets.map(&:text).join("\n")[0, LONGEST])
+      end
+
+      # @param css [String]
+      # @return [String] without its comments
+      def plain(css)
+        kept    = +""
+        scanner = StringScanner.new(css)
+        while (text = scanner.scan_until(%r{/\*}))
+          kept << text.delete_suffix("/*")
+          scanner.skip_until(%r{\*/}) || scanner.terminate
+        end
+        kept << scanner.rest
       end
 
       # Rules within others, such as those for a printer or a small screen, are passed over
       #
       # @param css [String]
-      # @return [Hash{String => String}] selector => the last display that it is given
+      # @return [Hash{String => String}] simple selector => the last display that it is given
       def rules(css)
         depth = 0
         head  = nil
-        css.scan(/([^{}]*)([{}])/).each_with_object({}) do |(text, bracket), found|
+        css.split(/([{}])/).each_slice(2).with_object({}) do |(text, bracket), found|
           if bracket == "{"
-            head = text[/[^;]*\z/].strip if depth.zero?
+            head = text.rpartition(";").last.strip if depth.zero?
             depth += 1
-          else
+          elsif bracket
             note(found, head, text) if depth == 1
             depth = [ depth - 1, 0 ].max
           end
@@ -69,18 +90,12 @@ module Htmseek
 
       def note(found, head, text)
         display = display(text)
-        head.split(",").each { found[it.strip] = display } if display && !head.start_with?("@")
-      end
+        return if display.nil? || head.start_with?("@")
 
-      # @param rules [Array<Array(String, String)>] selectors, each with a display
-      # @return [Array<Nokogiri::XML::Node>]
-      def found(page, rules) = rules.flat_map { |selector, _| chosen(page, selector) }
-
-      # @return [Array<Nokogiri::XML::Node>] none for a selector that Nokogiri does not know, such as a:hover
-      def chosen(page, selector)
-        page.css(selector).to_a
-      rescue Nokogiri::SyntaxError, ArgumentError
-        []
+        head.split(",").map(&:strip).each do |selector|
+          known = selector.match?(SIMPLE) ? selector : (selector[SEVERAL, 1] unless display == "none")
+          found[known.sub(/\A[a-z0-9-]+/i, &:downcase)] = display if known
+        end
       end
     end
   end
