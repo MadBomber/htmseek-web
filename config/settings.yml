@@ -1,0 +1,32 @@
+section: web
+title: Websites
+group: Sources
+keys:
+  limit:
+    type: integer
+    default: 50
+    min: 1
+    max: 1000
+    per_source: true
+    help: New pages taken in one reading. The others come with the next ones.
+  most_pages:
+    type: integer
+    default: 200
+    min: 1
+    max: 5000
+    per_source: true
+    help: Pages of the site that one reading looks at. If the site has more, removed pages are not noticed, unless a link still leads to them.
+  depth:
+    type: integer
+    default: 3
+    min: 0
+    max: 20
+    per_source: true
+    help: How many links away from the starting address a page may be. Used only where the site has no sitemap. If there are pages further away, removed pages are not noticed, unless a link still leads to them.
+  pause_seconds:
+    type: integer
+    default: 2
+    min: 1
+    max: 60
+    per_source: true
+    help: Seconds to wait between two requests. If the site's robots.txt asks for a longer wait, that counts.
