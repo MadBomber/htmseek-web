@@ -24,8 +24,13 @@ module Htmseek
       end
 
       # @param node [Tree::Element]
+      # @param title [String] left out when the text begins with it as a heading
       # @return [String]
-      def self.of(node) = new.write(node)
+      def self.of(node, title:)
+        text = new.write(node)
+        head, rest = text.split("\n", 2)
+        head.to_s.match?(/\A#+ /) && head.partition(" ").last == title ? rest.to_s.lstrip : text
+      end
 
       def initialize
         @lines = [] # [ kind, text ]

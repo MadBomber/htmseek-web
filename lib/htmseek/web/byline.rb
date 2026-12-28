@@ -7,16 +7,6 @@ module Htmseek
   module Web
     # Who wrote a page, and when, as the page itself says it
     module Byline
-      # Where a date is, the best place first: what an element must have, and what it must be in
-      DATES = [ [ { name: "meta", "property" => "article:published_time" } ], [ { name: "meta", "itemprop" => "datePublished" } ], [ { "itemprop" => "datePublished" } ],
-                *%w[date dc.date DC.date pubdate].map { [ { name: "meta", "name" => it } ] },
-                [ { name: "time", "datetime" => nil }, { name: "article" } ], [ { name: "time", "datetime" => nil }, { name: "main" } ] ].freeze
-
-      NAMES = [ *%w[author dc.creator DC.creator].map { [ { name: "meta", "name" => it } ] }, [ { name: "meta", "property" => "article:author" } ],
-                [ { "itemprop" => "name" }, { "itemprop" => "author" } ], [ { "itemprop" => "author" } ],
-                [ { "rel" => "author" }, { name: "article" } ], [ { "rel" => "author" }, { name: "main" } ],
-                [ { class: "author" }, { class: "byline" } ], [ { class: "post-author" } ], [ { class: "byline" } ] ].freeze
-
       # Authors of one page. A list of all members of a society is none
       MOST = 500
 
@@ -37,7 +27,7 @@ module Htmseek
       # @param address [String]
       # @return [Date, nil]
       def date(page, address)
-        told = works(page).map { it["datePublished"] } + DATES.map { |wanted, place| value(found(page, wanted, place).first) }
+        told = works(page).map { it["datePublished"] } + Places::DATES.map { value(Places.found(page, *it).first) }
         told.lazy.filter_map { day(it) }.first || day(address[DATED] && $~.captures.join("-")) || written(page)
       end
 
@@ -46,7 +36,7 @@ module Htmseek
       def written(page)
         return unless article?(page)
 
-        told = page.elements.select { it.length < SHORT && it.elements.empty? }.filter_map { it.text.gsub(/[[:space:]]+/, " ").strip[WRITTEN, 1] }
+        told = page.elements.select { it.count.length < SHORT && it.elements.empty? }.filter_map { it.text.gsub(/[[:space:]]+/, " ").strip[WRITTEN, 1] }
         (first, most), (_, next_most) = told.tally.max_by(2, &:last)
         Date.parse(first) if first && most != next_most
       rescue Date::Error
@@ -54,18 +44,18 @@ module Htmseek
       end
 
       # @return [Boolean] whether somebody wrote it at one time. A first page has dates too, but of other pages
-      def article?(page) = names(page).any? || page.elements.any? { it.name == "meta" && it["property"] == "og:type" && it["content"] == "article" }
+      def article?(page) = names(page).any? || page.named("meta").any? { it["property"] == "og:type" && it["content"] == "article" }
 
       # @return [Array<String>] names, each once
       def names(page)
         told = works(page).lazy.map { authors(it["author"]) }.find(&:any?)
-        names = told || NAMES.lazy.map { |wanted, place| found(page, wanted, place).filter_map { name(value(it)) }.uniq }.find(&:any?) || []
+        names = told || Places::NAMES.lazy.map { |place| Places.found(page, *place).filter_map { name(value(it)) }.uniq }.find(&:any?) || []
         names.first(MOST)
       end
 
       # @return [Array<Hash>] what schema.org data says of the page
       def works(page)
-        page.elements.select { it.name == "script" && it["type"] == "application/ld+json" }.flat_map { flat(data(it.text)) }
+        page.named("script").select { it["type"] == "application/ld+json" }.flat_map { flat(data(it.text)) }
             .select { Array(it["@type"]).any? { |type| type.to_s.match?(/Article|Posting|Report|WebPage/) } }
             .sort_by.with_index { |work, at| [ Array(work["@type"]).include?("WebPage") ? 1 : 0, at ] }
       end
@@ -99,28 +89,7 @@ module Htmseek
         plain unless plain.empty? || plain.length > LONGEST_NAME || plain.match?(%r{\Ahttps?://|\A@?\d+\z})
       end
 
-      def value(element) = element && (element["content"] || element["datetime"] || (element.text if element.length < SHORT))
-
-      # @param wanted [Hash] see DATES; a class is one of several, and nil is any value. All want an attribute
-      # @param place [Hash, nil] what it must be in; nil: anything
-      # @return [Array<Tree::Element>]
-      def found(page, wanted, place = nil)
-        fitting = page.marked.select { fits?(it, wanted) }
-        return fitting if place.nil? || fitting.empty?
-
-        inside = page.outermost { fits?(it, place) }.flat_map { page.within(it) }.to_set
-        fitting.select { inside.include?(it) }
-      end
-
-      def fits?(element, wanted)
-        wanted.all? do |key, value|
-          case key
-          when :name then element.name == value
-          when :class then element.classes.include?(value)
-          else value ? element[key] == value : element[key]
-          end
-        end
-      end
+      def value(element) = element && (element["content"] || element["datetime"] || (element.text if element.count.length < SHORT))
 
       # @return [Date, nil]
       def day(text)
