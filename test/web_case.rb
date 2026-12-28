@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
+require "minitest/mock"
 require "webmock/minitest"
 require_relative "../../../lib/htmseek/contracts"
 require_relative "../../../plugins/web/lib/htmseek-web"
@@ -44,9 +45,9 @@ module FakeWebsite
     %(<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">#{urls.join}</urlset>)
   end
 
-  # @param settings [Hash] beside a wait of nothing
+  # @param settings [Hash] beside a wait of nothing, and pages of any length
   def reading(where: HOME, **settings)
-    attached = Htmseek::Attached.new(id: 1, name: "Garden", where:, settings: { "pause_seconds" => 0 }.merge(settings.transform_keys(&:to_s)))
+    attached = Htmseek::Attached.new(id: 1, name: "Garden", where:, settings: { "pause_seconds" => 0, "least_letters" => 0 }.merge(settings.transform_keys(&:to_s)))
     Source.new(attached)
   end
 

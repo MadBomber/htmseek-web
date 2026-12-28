@@ -15,7 +15,7 @@ keys:
     min: 1
     max: 5000
     per_source: true
-    help: Pages of the site that one reading looks at. If the site has more, removed pages are not noticed, unless a link still leads to them.
+    help: Pages of the site that one reading looks at. It is less if waiting between them would take more than two hours. If the site has more, removed pages are not noticed, unless a link still leads to them.
   depth:
     type: integer
     default: 3
@@ -23,6 +23,13 @@ keys:
     max: 20
     per_source: true
     help: How many links away from the starting address a page may be. Used only where the site has no sitemap. If there are pages further away, removed pages are not noticed, unless a link still leads to them.
+  least_letters:
+    type: integer
+    default: 250
+    min: 0
+    max: 10000
+    per_source: true
+    help: Pages with fewer letters of text are not kept, such as a search form or a line of welcome.
   pause_seconds:
     type: integer
     default: 2

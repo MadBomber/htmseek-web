@@ -42,4 +42,16 @@ class WebRobotsTest < Minitest::Test
     assert_equal [ "https://example.org/s.xml" ], rules.sitemaps
     refute rules.allowed?(at("/x"))
   end
+
+  def test_one_path_has_one_spelling_in_rules_and_addresses
+    rules = robots("User-agent: *\nDisallow: /é\nDisallow: /%c3%bc\nDisallow: /private\nDisallow: /x/./y\nDisallow: /.")
+    tidy  = ->(path) { Htmseek::Web::Address.tidy(at(path)) }
+
+    [ "/%C3%A9", "/%c3%a9/a", "/ü", "/a/../private/x", "/%70rivate", "/x/y", "/.git" ].each { |path| refute rules.allowed?(tidy.call(path)), path }
+    assert rules.allowed?(tidy.call("/a"))
+  end
+
+  def test_its_name_may_have_a_version
+    refute robots("User-agent: web-page-reader/1.0\nDisallow: /a").allowed?(at("/a"))
+  end
 end

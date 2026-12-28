@@ -2,6 +2,7 @@
 
 require "net/http"
 require "openssl"
+require "timeout"
 require "zlib"
 
 module Htmseek
@@ -14,14 +15,17 @@ module Htmseek
       PATIENCE = 3 # troubles in a row, then the server counts as down
 
       # What says that the server cannot be reached now
-      DOWN = [ SocketError, SystemCallError, Timeout::Error, OpenSSL::SSL::SSLError, IOError, Net::ProtocolError, Net::HTTPBadResponse, Zlib::Error ].freeze
+      DOWN = [ SocketError, SystemCallError, Timeout::Error, OpenSSL::SSL::SSLError, IOError, Net::ProtocolError, Net::HTTPBadResponse,
+               Net::HTTPHeaderSyntaxError, Zlib::Error ].freeze
 
       # @return [Pace]
       attr_reader :pace
 
       # @param pause [Numeric] seconds between two requests
       # @param look_up [#call] gives the numbers of a server's name
-      def initialize(pause:, look_up: Address.method(:look_up))
+      # @param longest [Numeric] seconds for one answer, from the name of the server to the last byte
+      def initialize(pause:, look_up: Address.method(:look_up), longest: 60)
+        @longest  = longest
         @pace     = Pace.new(pause)
         @servers  = Servers.new(look_up)
         @troubles = 0
@@ -34,13 +38,16 @@ module Htmseek
       # @raise [Htmseek::Gone] there is no such page
       # @raise [Htmseek::Unavailable] the server is down, or wants to be left alone
       # @raise [Refused, Trouble] this address cannot be read
-      # @raise [NoDocument] it is no page of this site
+      # @raise [Unsure] it leads to another site
+      # @raise [NoDocument] it is no page
       def get(address, want)
+        way = []
         (HOPS + 1).times do
           reply  = patiently(address) { ask(address, want) }
           onward = reply.onward
-          return reply unless onward
+          return reply.with(way:) unless onward
 
+          way.concat(reply.way)
           address = follow(address, onward)
           yield address if block_given?
         end
@@ -65,21 +72,28 @@ module Htmseek
         target = Address.tidy(onward, address)
         raise Refused, "#{address} leads to #{onward}, which is no web address" unless target
         unless Address.server(target) == Address.server(address)
-          raise NoDocument, "#{address} leads to another server, #{target}. If that is the site you mean, attach that address"
+          raise Unsure, "#{address} leads to another server, #{target}. If that is the site you mean, attach that address"
         end
 
         target
       end
 
-      # One request. Leaving the block early leaves the rest of the answer unread
+      # One request, with one time for all of it: a server may send a byte now and then for hours
       def ask(address, want)
         pace.wait
-        uri  = URI.parse(address)
+        Timeout.timeout(@longest) do
+          exchange(URI.parse(address)) { |response| return want.take(address, response) }
+        end
+      ensure
+        pace.answered
+      end
+
+      # Leaving the block early leaves the rest of the answer unread
+      def exchange(uri, &)
         http = @servers.connect(uri.host)
-        http.request(Net::HTTP::Get.new(uri, HEADERS)) { |response| return want.take(address, response) }
+        http.request(Net::HTTP::Get.new(uri, HEADERS), &)
       ensure
         http&.finish
-        pace.answered
       end
     end
   end

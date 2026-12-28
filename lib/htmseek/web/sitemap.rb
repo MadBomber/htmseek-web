@@ -10,10 +10,11 @@ module Htmseek
     class Sitemap
       USUAL   = "/sitemap.xml"
       MOST    = 50         # sitemaps
-      LARGEST = 50_000_000 # bytes, unpacked
+      LARGEST = 10_000_000 # bytes, unpacked. Of a larger one the first part is read
+      ALL     = 50_000_000 # bytes of all sitemaps together, then no more are asked for
 
       # Part of each stamp. Raise it when pages are read in another way, so that all are read again
-      READER = "r1"
+      READER = "r2"
 
       # `pages` is address => the text of its lastmod, or nil. `complete` is false
       # when a sitemap could not be read, or not to its end
@@ -37,7 +38,7 @@ module Htmseek
       def initialize(site)
         @site     = site
         @pages    = {}
-        @asked    = []
+        @asked    = {} # address => its bytes, unpacked
         @complete = true
       end
 
@@ -58,23 +59,33 @@ module Htmseek
       def follow(addresses)
         waiting = addresses.dup
         while (address = waiting.shift)
-          next if @asked.include?(address)
+          next if @asked.key?(address)
+          return @complete = false if enough?
 
-          @asked << address
-          bytes = @site.sitemap(address) if @asked.size <= MOST && Address.server(address) == Address.server(@site.start)
-          bytes ? waiting.concat(take(bytes)) : @complete = false
+          waiting.concat(take(address))
         end
       end
 
-      # @param bytes [String]
+      def enough? = @asked.size >= MOST || @asked.each_value.sum > ALL
+
       # @return [Array<String>] the sitemaps that this one names
-      def take(bytes)
-        xml = parse(unpack(bytes))
-        entries(xml, "url").each { |address, changed| @pages[address] ||= changed if @site.page?(address) }
+      def take(address)
+        xml = parse(bytes_of(address))
+        entries(xml, "url").each { |page, changed| @pages[page] ||= changed if @site.page?(page) }
         entries(xml, "sitemap").map(&:first)
+      end
+
+      # @return [String] nothing when it cannot be read
+      def bytes_of(address)
+        @asked[address] = 0
+        bytes = @site.sitemap(address) if Address.server(address) == Address.server(@site.start)
+        bytes = unpack(bytes.to_s)
+        size  = @asked[address] = bytes.bytesize
+        @complete = false unless size.between?(1, LARGEST - 1)
+        size < LARGEST ? bytes : Letters.up_to_last(bytes, %r{</(?:\w+:)?(?:url|sitemap)>}n)
       rescue Zlib::Error
         @complete = false
-        []
+        ""
       end
 
       # @return [Nokogiri::XML::Document] as far as it can be read
@@ -98,9 +109,7 @@ module Htmseek
       def unpack(bytes)
         return bytes unless bytes.start_with?("\x1F\x8B".b)
 
-        whole = Zlib::GzipReader.new(StringIO.new(bytes)).read(LARGEST + 1).to_s
-        @complete = false if whole.bytesize > LARGEST
-        whole
+        Zlib::GzipReader.new(StringIO.new(bytes)).read(LARGEST).to_s
       end
     end
   end

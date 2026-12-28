@@ -18,7 +18,8 @@ module Htmseek
       FILES = /\.(?:7z|atom|avi|bmp|bz2|css|csv|dmg|docx?|epub|exe|gif|gz|ico|iso|jpe?g|js|json|m4a|m4v|mov|mp3|mp4|mpe?g|odt|ogg|pdf|png|pptx?|rar|rss|svg|tar|tgz|tiff?|txt|wav|webm|webp|woff2?|xlsx?|xml|zip)\z/i
 
       # Networks that are not the public internet, beside those that IPAddr knows
-      CLOSED = %w[0.0.0.0/8 100.64.0.0/10 192.0.0.0/24 198.18.0.0/15 224.0.0.0/3 ::/128 64:ff9b::/96 ff00::/8].map { IPAddr.new(it) }.freeze
+      CLOSED = %w[0.0.0.0/8 100.64.0.0/10 192.0.0.0/24 198.18.0.0/15 224.0.0.0/3 ::/128 64:ff9b::/96 64:ff9b:1::/48
+                  2001::/32 2002::/16 fec0::/10 ff00::/8].map { IPAddr.new(it) }.freeze
 
       module_function
 
@@ -30,16 +31,52 @@ module Htmseek
         host = uri.host if uri.is_a?(URI::HTTP)
         return unless host
 
-        "https://#{host.downcase}#{port(uri)}#{uri.path.sub(/\A\z/, "/")}#{query(uri.query)}"
+        "https://#{host.downcase}#{port(uri)}#{straight(even(uri.path))}#{query(even(uri.query.to_s))}"
       end
 
       # @return [URI, nil]
       def parse(text, base = nil)
-        plain = text.to_s.strip.gsub(/[^\x21-\x7e]|["<>\\^`{|}]/) { |odd| odd.bytes.map { format("%%%02X", it) }.join }
+        plain = escape(text.to_s.strip)
         base ? URI.join(base, plain) : URI.parse(plain)
       rescue URI::Error
         nil
       end
+
+      # @param text [String] in any letters
+      # @return [String] with every byte that may not be in an address written as %XX
+      def escape(text) = text.b.gsub(/[^\x21-\x7e]|["<>\\^`{|}]/n) { format("%%%02X", it.ord) }.force_encoding("UTF-8")
+
+      # @param text [String] a part of an address
+      # @return [String] with %XX only where it is needed, and in capital letters
+      def even(text)
+        text.gsub(/%\h\h/) do |code|
+          letter = code[1, 2].hex.chr
+          letter.match?(/[A-Za-z0-9._~-]/) ? letter : code.upcase
+        end
+      end
+
+      # @param path [String]
+      # @return [String] without "." and ".." in it
+      def straight(path)
+        steps = path.split("/", -1).drop(1)
+        steps << "" if %w[. ..].include?(steps.last)
+        kept = steps.each_with_object([]) do |step, way|
+          case step
+          when "." then nil
+          when ".." then way.pop
+          else way << step
+          end
+        end
+        "/#{kept.join("/")}"
+      end
+
+      # @param address [String]
+      # @return [String] its path, without the query
+      def path(address) = address[%r{\Ahttps://[^/]+([^?]*)}, 1].to_s
+
+      # @param start [String] a tidy address
+      # @return [String] what the path of all pages below it begins with, but for a "/"
+      def folder(start) = path(start).sub(%r{/[^/]*\.(?:html?|php|aspx?|jsp)\z}i, "").chomp("/")
 
       # @return [String] the port, if it is not the usual one
       def port(uri)
@@ -56,7 +93,7 @@ module Htmseek
       # @return [String] server and port
       def server(address) = address[%r{\Ahttps://([^/?#]+)}, 1].to_s
 
-      def file?(address) = address[%r{\Ahttps://[^/]+([^?]*)}, 1].to_s.match?(FILES)
+      def file?(address) = path(address).match?(FILES)
 
       # @return [Array<String>] why this cannot be a starting address, in words
       def problems(where)

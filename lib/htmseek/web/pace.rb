@@ -4,8 +4,6 @@ module Htmseek
   module Web
     # The wait between two requests to one site
     class Pace
-      LONGEST = 60 # seconds for one answer
-
       # @return [Numeric] seconds
       attr_reader :pause
 
@@ -26,12 +24,6 @@ module Htmseek
 
       # An answer came, or none
       def answered = @last = Pace.now
-
-      # @return [Proc] says how many seconds ago it was made
-      def self.stopwatch
-        start = now
-        -> { now - start }
-      end
 
       # @return [Float] seconds on a clock that is never put back
       def self.now = Process.clock_gettime(Process::CLOCK_MONOTONIC)

@@ -4,12 +4,14 @@ module Htmseek
   module Web
     # What a site's robots.txt says to this plugin (RFC 9309)
     class Robots
-      # Allows or forbids the paths that begin with `path`
-      Rule = Data.define(:allow, :path) do
-        # @return [Regexp] "*" is anything, "$" at the end is the end
-        def pattern
-          open = path.delete_suffix("$")
-          Regexp.new("\\A#{open.split("*", -1).map { Regexp.escape(it) }.join(".*")}#{"\\z" if path.end_with?("$")}")
+      # Allows or forbids the addresses whose path and query fit the pattern. The longer rule counts
+      Rule = Data.define(:allow, :length, :pattern) do
+        # @param text [String] a path. "*" is anything, "$" at the end is the end
+        def self.of(allow, text)
+          path = Address.even(Address.escape(text))
+          path = Address.straight(path) if path.match?(%r{\A/(?:.*/)?\.\.?/})
+          open = path.delete_suffix("$").split("*", -1).map { Regexp.escape(it) }.join(".*")
+          new(allow:, length: path.length, pattern: Regexp.new("\\A#{open}#{"\\z" if path.end_with?("$")}"))
         end
       end
 
@@ -23,7 +25,7 @@ module Htmseek
           if name == "crawl-delay"
             self.delay = Float(value, exception: false)
           elsif !value.empty?
-            rules << Rule.new(allow: name == "allow", path: value)
+            rules << Rule.of(name == "allow", value)
           end
         end
       end
@@ -44,7 +46,7 @@ module Htmseek
       def allowed?(address)
         path = address[%r{\Ahttps://[^/]+(.*)}, 1].to_s
         hits = rules.select { it.pattern.match?(path) }
-        hits.max_by { [ it.path.length, it.allow ? 1 : 0 ] }&.allow != false
+        hits.max_by { [ it.length, it.allow ? 1 : 0 ] }&.allow != false
       end
 
       # @return [Float] seconds to wait between requests; 0.0 when it says nothing
@@ -65,7 +67,7 @@ module Htmseek
         name = name.downcase
         case name
         when "sitemap" then @sitemaps << value
-        when "user-agent" then name_agent(value.downcase)
+        when "user-agent" then name_agent(value.downcase[%r{\A[^\s/]*}])
         when "allow", "disallow", "crawl-delay" then @groups.last&.say(name, value)
         end
       end

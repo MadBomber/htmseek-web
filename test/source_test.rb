@@ -22,7 +22,7 @@ class WebSourceTest < Minitest::Test
     listing = reading.list
 
     assert_equal %w[/new /old /none], keys(listing)
-    assert_equal [ "2026-01-01 r1", "2025-01-01 r1", nil ], listing.entries.map(&:stamp)
+    assert_equal [ "2026-01-01 r2", "2025-01-01 r2", nil ], listing.entries.map(&:stamp)
     assert listing.complete
   end
 
@@ -95,7 +95,7 @@ class WebSourceTest < Minitest::Test
   def test_a_site_that_wants_a_very_long_wait_is_not_read
     serve("/robots.txt", "User-agent: *\nCrawl-delay: 3600")
 
-    assert_match(/3600 seconds/, assert_raises(Htmseek::Unavailable) { reading.list }.message)
+    assert_match(/more than 60 seconds/, assert_raises(Htmseek::Unavailable) { reading.list }.message)
   end
 
   def test_the_longer_wait_counts
@@ -138,9 +138,8 @@ class WebSourceTest < Minitest::Test
   end
 
   def test_what_is_no_page_of_the_site_does_not_make_a_reading_incomplete
-    serve("/", html("Home", "A garden.", links: %w[/photo /elsewhere]))
+    serve("/", html("Home", "A garden.", links: %w[/photo]))
     serve("/photo", "png", type: "image/png")
-    serve("/elsewhere", status: 302, headers: { "Location" => "https://elsewhere.org/" })
     listing = reading.list
 
     assert_equal [ %w[/], true ], [ keys(listing), listing.complete ]

@@ -19,14 +19,17 @@ module Htmseek
     # several times in a row, the server is down
     class Trouble < StandardError; end
 
-    # Nothing is wrong, but there is nothing to keep: a list of links, a picture, a page
-    # that asks not to be indexed, or an address that leads to another site
+    # Nothing can be kept of this address now, but that may be another matter tomorrow:
+    # it leads to another site, or has hardly any text. So nothing follows from it
+    class Unsure < Refused; end
+
+    # Nothing is wrong, but there is nothing to keep: a list of links, a picture,
+    # or a page that is not to be read or indexed
     class NoDocument < StandardError; end
 
     FACETS = [
       Facet.new(key: "site", label: "Site", type: :text, narrow: true),
-      Facet.new(key: "author", label: "Author", type: :list, narrow: true, read: ->(document) { document.people.map(&:name) }),
-      Facet.new(key: "published", label: "Published", type: :date, narrow: true, read: ->(document) { document.date })
+      Facet.new(key: "author", label: "Author", type: :list, narrow: true, read: ->(document) { document.people.map(&:name) })
     ].freeze
   end
 end
@@ -42,8 +45,9 @@ require_relative "web/markdown"
 require_relative "web/content"
 require_relative "web/byline"
 require_relative "web/page"
-require_relative "web/site"
 require_relative "web/sitemap"
+require_relative "web/site"
 require_relative "web/trail"
+require_relative "web/finds"
 require_relative "web/crawl"
 require_relative "web/source"

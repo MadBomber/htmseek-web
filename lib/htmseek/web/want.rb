@@ -2,8 +2,14 @@
 
 module Htmseek
   module Web
-    # An answer. `address` is where it came from in the end
-    Reply = Data.define(:address, :headers, :body) do
+    # An answer. `address` is where it came from in the end,
+    # after redirects. `way` has the codes of those
+    Reply = Data.define(:address, :headers, :body, :way) do
+      def initialize(way: [], **) = super
+
+      # @return [Boolean] whether it will be found there tomorrow, too
+      def lasting? = (way - %w[301 308]).empty?
+
       # @return [String] such as "text/html; charset=utf-8"
       def content_type = headers.fetch("content-type", "")
 
@@ -17,20 +23,21 @@ module Htmseek
       def onward = headers["location"]
     end
 
-    # What is asked for: how large it may be, and of which types; nil is any.
+    # What is asked for: how large it may be, and of which types; nil is any. `cut` takes the
+    # first part of what is larger, instead of nothing.
     # Reads an answer, or says in the core's words, or in the plugin's, what is wrong with it
-    Want = Data.define(:largest, :types) do
+    Want = Data.define(:largest, :types, :cut) do
       # @param address [String]
       # @param response [Net::HTTPResponse] its body not read yet
       # @return [Reply] without a body when it is a redirect
       # @raise [Htmseek::Gone, Htmseek::Unavailable, NoDocument, Refused, Trouble]
       def take(address, response)
         code    = response.code
-        headers = response.each_header.to_h
-        return Reply.new(address:, headers:, body: "") if headers["location"] && %w[301 302 303 307 308].include?(code)
+        headers = Letters.headers(response)
+        return Reply.new(address:, headers:, body: "", way: [ code ]) if %w[301 302 303 307 308].include?(code) && headers.key?("location")
 
         check_code(address, code)
-        check_type(address, response.content_type.to_s.downcase)
+        check_type(address, headers["content-type"].to_s)
         Reply.new(address:, headers: headers.except("location"), body: body(address, response))
       end
 
@@ -45,8 +52,9 @@ module Htmseek
         end
       end
 
-      # @param type [String] such as "text/html"
-      def check_type(address, type)
+      # @param given [String] such as "text/html; charset=utf-8"
+      def check_type(address, given)
+        type = given[/\A[^;\s]+/].to_s.downcase
         return if types.nil? || types.include?(type)
 
         raise NoDocument, "#{address} is of the type #{type.empty? ? "unknown" : type}, not a page"
@@ -54,13 +62,13 @@ module Htmseek
 
       # @return [String] bytes
       def body(address, response)
-        watch   = Pace.stopwatch
-        longest = Pace::LONGEST
-        whole   = "".b
+        whole = "".b
         response.read_body do |part|
           whole << part
-          raise Refused, "#{address} is too large" if whole.bytesize > largest
-          raise Trouble, "it took longer than #{longest} seconds" if watch.call > longest
+          next if whole.bytesize <= largest
+          raise Refused, "#{address} is too large" unless cut
+
+          return whole.byteslice(0, largest)
         end
         whole
       end

@@ -25,7 +25,7 @@ class WebReadingTest < ActiveSupport::TestCase
   end
 
   def attach(**own)
-    ::Source.create(collection_id: make_collection.id, kind: "web", name: "Garden", where: HOME, every_hours: 24, own_settings: own.transform_keys(&:to_s))
+    ::Source.create(collection_id: make_collection.id, kind: "web", name: "Garden", where: HOME, every_hours: 24, own_settings: { "least_letters" => 0 }.merge(own.transform_keys(&:to_s)))
   end
 
   # @return [Array] what the reading came to: new, changed, gone, failed
@@ -62,6 +62,17 @@ class WebReadingTest < ActiveSupport::TestCase
     serve("/", html("Home", "A garden with ferns.", links: %w[/a /b]))
 
     assert_equal [ 0, 1, 1, 0 ], read(source)
+    assert_equal [ HOME, "#{HOME}a", "#{HOME}b" ], keys(source)
+  end
+
+  test "a page that leads to a login for a while is not forgotten" do
+    serve("/", html("Home", "A garden.", links: %w[/a /b]))
+    source = attach(when_deleted: "forget")
+
+    assert_equal [ 3, 0, 0, 0 ], read(source)
+    serve("/a", status: 302, headers: { "Location" => "https://login.example.net/" })
+
+    assert_equal [ 0, 0, 0, 0 ], read(source)
     assert_equal [ HOME, "#{HOME}a", "#{HOME}b" ], keys(source)
   end
 end
