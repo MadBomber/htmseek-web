@@ -12,9 +12,19 @@ module Htmseek
       MOST    = 50         # sitemaps
       LARGEST = 50_000_000 # bytes, unpacked
 
+      # Part of each stamp. Raise it when pages are read in another way, so that all are read again
+      READER = "r1"
+
       # `pages` is address => the text of its lastmod, or nil. `complete` is false
       # when a sitemap could not be read, or not to its end
       Found = Data.define(:pages, :complete) do
+        # @param most [Integer] pages
+        # @return [Htmseek::Listing]
+        def listing(most)
+          entries = newest(most).map { |address, changed| Entry.new(key: address, stamp: (changed && "#{changed} #{READER}")) }
+          Listing.new(entries:, complete: complete && pages.size <= most)
+        end
+
         # @param most [Integer]
         # @return [Array<Array(String, String)>] the last changed first; those without a day last, as the sitemap has them
         def newest(most)
@@ -35,6 +45,7 @@ module Htmseek
       # @raise [Trouble] when one cannot be asked for just now
       def read
         [ @site.robots.sitemaps, [ USUAL ] ].each do |named|
+          @complete = true # names in robots.txt that lead nowhere do not count, if the usual one is there
           follow(named.filter_map { Address.tidy(it, @site.start) })
           return Found.new(pages: @pages, complete: @complete) if @pages.any?
         end

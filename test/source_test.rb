@@ -37,6 +37,14 @@ class WebSourceTest < Minitest::Test
     assert listing.complete
   end
 
+  def test_a_robots_txt_that_names_a_sitemap_wrongly_does_no_harm
+    serve("/robots.txt", "Sitemap: {{ site.url }}/sitemap.xml")
+    serve("/sitemap.xml", urlset("https://example.org/a" => nil))
+    listing = reading.list
+
+    assert_equal [ %w[/a], true ], [ keys(listing), listing.complete ]
+  end
+
   def test_nothing_is_gone_when_a_sitemap_is_missing_or_broken
     serve("/sitemap.xml", index("/one.xml", "/two.xml"))
     serve("/one.xml", urlset("https://example.org/a" => nil, "https://example.org/b" => nil).delete_suffix("</urlset>"))
