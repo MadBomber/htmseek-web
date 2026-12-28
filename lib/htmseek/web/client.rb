@@ -34,6 +34,7 @@ module Htmseek
       # @raise [Htmseek::Gone] there is no such page
       # @raise [Htmseek::Unavailable] the server is down, or wants to be left alone
       # @raise [Refused, Trouble] this address cannot be read
+      # @raise [NoDocument] it is no page of this site
       def get(address, want)
         (HOPS + 1).times do
           reply  = patiently(address) { ask(address, want) }
@@ -54,7 +55,7 @@ module Htmseek
       rescue Trouble, *DOWN => e
         @troubles += 1
         raise (@troubles < PATIENCE ? Trouble : Unavailable), "#{address} could not be read: #{e.message}"
-      rescue Refused, Gone
+      rescue Refused, Gone, NoDocument
         @troubles = 0
         raise
       end
@@ -64,7 +65,7 @@ module Htmseek
         target = Address.tidy(onward, address)
         raise Refused, "#{address} leads to #{onward}, which is no web address" unless target
         unless Address.server(target) == Address.server(address)
-          raise Refused, "#{address} leads to another server, #{target}. If that is the site you mean, attach that address"
+          raise NoDocument, "#{address} leads to another server, #{target}. If that is the site you mean, attach that address"
         end
 
         target

@@ -15,7 +15,7 @@ module Htmseek
       NEARBY = /(?:\A|\.)(?:localhost|local|internal|intranet|lan|home|arpa)\z/
 
       # Endings of what is no page
-      FILES = /\.(?:7z|avi|bmp|bz2|css|csv|dmg|docx?|epub|exe|gif|gz|ico|iso|jpe?g|js|json|m4a|m4v|mov|mp3|mp4|mpe?g|odt|ogg|pdf|png|pptx?|rar|rss|svg|tar|tgz|tiff?|txt|wav|webm|webp|woff2?|xlsx?|xml|zip)\z/i
+      FILES = /\.(?:7z|atom|avi|bmp|bz2|css|csv|dmg|docx?|epub|exe|gif|gz|ico|iso|jpe?g|js|json|m4a|m4v|mov|mp3|mp4|mpe?g|odt|ogg|pdf|png|pptx?|rar|rss|svg|tar|tgz|tiff?|txt|wav|webm|webp|woff2?|xlsx?|xml|zip)\z/i
 
       # Networks that are not the public internet, beside those that IPAddr knows
       CLOSED = %w[0.0.0.0/8 100.64.0.0/10 192.0.0.0/24 198.18.0.0/15 224.0.0.0/3 ::/128 64:ff9b::/96 ff00::/8].map { IPAddr.new(it) }.freeze

@@ -23,7 +23,7 @@ module Htmseek
       # @param address [String]
       # @param response [Net::HTTPResponse] its body not read yet
       # @return [Reply] without a body when it is a redirect
-      # @raise [Htmseek::Gone, Htmseek::Unavailable, Refused, Trouble]
+      # @raise [Htmseek::Gone, Htmseek::Unavailable, NoDocument, Refused, Trouble]
       def take(address, response)
         code    = response.code
         headers = response.each_header.to_h
@@ -49,7 +49,7 @@ module Htmseek
       def check_type(address, type)
         return if types.nil? || types.include?(type)
 
-        raise Refused, "#{address} is of the type #{type.empty? ? "unknown" : type}, not a page"
+        raise NoDocument, "#{address} is of the type #{type.empty? ? "unknown" : type}, not a page"
       end
 
       # @return [String] bytes

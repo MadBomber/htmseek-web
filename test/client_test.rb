@@ -31,7 +31,7 @@ class WebClientTest < Minitest::Test
   def test_what_is_no_page_is_refused
     serve("/a", "%PDF", type: "application/pdf")
 
-    assert_match(/of the type application\/pdf/, assert_raises(Refused) { get }.message)
+    assert_match(/of the type application\/pdf/, assert_raises(NoDocument) { get }.message)
   end
 
   def test_what_is_too_large_is_refused
@@ -67,7 +67,7 @@ class WebClientTest < Minitest::Test
   def test_redirects_to_another_server_are_not
     serve("/a", status: 302, headers: { "Location" => "https://www.example.org/a" })
 
-    assert_match(/another server, https:\/\/www\.example\.org\/a/, assert_raises(Refused) { get }.message)
+    assert_match(/another server, https:\/\/www\.example\.org\/a/, assert_raises(NoDocument) { get }.message)
   end
 
   def test_redirects_without_end_are_given_up

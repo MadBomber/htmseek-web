@@ -19,8 +19,8 @@ module Htmseek
     # several times in a row, the server is down
     class Trouble < StandardError; end
 
-    # The page can be read, but it is nothing to keep: a list of links, or one
-    # that asks not to be indexed
+    # Nothing is wrong, but there is nothing to keep: a list of links, a picture, a page
+    # that asks not to be indexed, or an address that leads to another site
     class NoDocument < StandardError; end
 
     FACETS = [

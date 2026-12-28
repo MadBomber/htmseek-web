@@ -36,7 +36,7 @@ module Htmseek
       def sitemap(address)
         robots
         @client.get(address, SITEMAP).body
-      rescue Gone, Refused
+      rescue Gone, Refused, NoDocument
         nil
       end
 
@@ -55,7 +55,7 @@ module Htmseek
       private
 
       def allow(address)
-        raise Refused, "The robots.txt of #{Address.server(start)} asks not to read #{address}" unless robots.allowed?(address)
+        raise NoDocument, "The robots.txt of #{Address.server(start)} asks not to read #{address}" unless robots.allowed?(address)
       end
 
       # A robots.txt that is not there, or that nobody may see, allows everything
@@ -63,7 +63,7 @@ module Htmseek
         Robots.new(@client.get("https://#{Address.server(start)}/robots.txt", RULES).body, agent: Client::AGENT)
       rescue Gone
         Robots.new("", agent: Client::AGENT)
-      rescue Refused, Trouble => e
+      rescue Refused, Trouble, NoDocument => e
         raise Unavailable, e.message unless e.is_a?(Refused) && e.status&.start_with?("4")
 
         Robots.new("", agent: Client::AGENT)

@@ -17,10 +17,11 @@ module Htmseek
                    ads?|advert(?:isement)?|promo|skip-link|toc|table-of-contents|screen-reader-text|sr-only|visually-hidden|headerlink|anchor-link)
                 (?:[-_](?:wrapper|container|area|list|section|block|links|inner))?\z/ix
 
-      PLACES = [ "[itemprop=articleBody]", "main", "[role=main]" ].freeze
-
       # More than this part of the words in links: a page that only leads to others
       LINKED = 0.6
+
+      # More than this part of the words in lists of links with a line on each
+      LISTED = 0.7
 
       # So many teasers with linked headings: a page that lists others
       TEASERS = 3
@@ -41,7 +42,7 @@ module Htmseek
 
       # @return [Nokogiri::XML::Node, nil] where the page itself says its text is
       def place(page)
-        part = PLACES.lazy.filter_map { |css| page.css(css).find { words?(it) } }.first
+        part = %w([itemprop=articleBody] main [role=main]).lazy.filter_map { |css| page.css(css).find { words?(it) } }.first
         articles = (part || page).css("article").reject { it.ancestors("article").any? }
         article, second = articles
         article && !second && words?(article) ? article : part
@@ -75,11 +76,24 @@ module Htmseek
       def index?(part)
         return true if part.css("article").count { it.at("h1 a[href], h2 a[href], h3 a[href], a[href] h2, a[href] h3") } >= TEASERS
 
-        linked(part) > part.text.gsub(/\s+/, " ").length * LINKED
+        words = letters(part)
+        linked(part) > words * LINKED || listed(part) > words * LISTED
       end
 
+      # @return [Integer] letters in items of lists that begin with a link, as a table of contents has them
+      def listed(part)
+        part.css("li, tr").select { |item| item.ancestors("li, tr").none? && begins_with_link?(item) }.sum { letters(it) }
+      end
+
+      def begins_with_link?(item)
+        link = item.css("a[href]:not([href^='#'])").find { words?(it) }
+        link && item.text.strip.start_with?(link.text.strip)
+      end
+
+      def letters(node) = node.text.gsub(/[[:space:]]+/, " ").length
+
       # @return [Integer] letters in links
-      def linked(node) = node.css("a[href]").sum { it.text.gsub(/\s+/, " ").length }
+      def linked(node) = node.css("a[href]").sum { letters(it) }
 
       def words?(node) = !node.text.strip.empty?
     end

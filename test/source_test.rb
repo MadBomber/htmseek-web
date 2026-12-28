@@ -78,8 +78,8 @@ class WebSourceTest < Minitest::Test
     serve("/a", status: 301, headers: { "Location" => "/private/b" })
 
     assert_equal %w[/a], keys(reading.list)
-    assert_raises(Refused) { reading.fetch(entry("/private/b")) }
-    assert_raises(Refused) { reading.fetch(entry("/a")) }
+    assert_raises(Htmseek::Gone) { reading.fetch(entry("/private/b")) }
+    assert_raises(Htmseek::Gone) { reading.fetch(entry("/a")) }
     assert_not_requested :get, "https://example.org/private/b"
   end
 
@@ -135,6 +135,15 @@ class WebSourceTest < Minitest::Test
 
     assert_equal [ [ "https://example.org/gone", true ] ], listing.entries.drop(1).map { [ it.key, it.gone ] }
     assert listing.complete
+  end
+
+  def test_what_is_no_page_of_the_site_does_not_make_a_reading_incomplete
+    serve("/", html("Home", "A garden.", links: %w[/photo /elsewhere]))
+    serve("/photo", "png", type: "image/png")
+    serve("/elsewhere", status: 302, headers: { "Location" => "https://elsewhere.org/" })
+    listing = reading.list
+
+    assert_equal [ %w[/], true ], [ keys(listing), listing.complete ]
   end
 
   def test_a_page_that_fails_is_asked_once_and_says_why

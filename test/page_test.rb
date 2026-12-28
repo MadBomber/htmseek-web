@@ -65,6 +65,11 @@ class WebPageTest < Minitest::Test
     assert_equal [ Date.new(2026, 3, 4), [ "Ann Lee" ] ], [ post.date, post.people.map(&:name) ]
   end
 
+  def test_a_date_that_only_people_read
+    assert_equal Date.new(2024, 5, 28), document("<div>May 28,&nbsp;2024</div><p>Text.</p><div>May 28, 2024</div>").date
+    assert_nil document("<div>May 28, 2024</div><p>Text.</p><div>May 29, 2024</div>").date
+  end
+
   def test_dates_and_data_that_are_none
     odd = %(<meta name="date" content="2026-13-45"><script type="application/ld+json">{oops</script><p>Text.</p>)
 
@@ -76,7 +81,9 @@ class WebPageTest < Minitest::Test
     menu   = "<main><p>See</p><a href='/a'>all about the ferns</a> <a href='/b'>all about the slugs</a></main>"
     hidden = "<meta name='robots' content='noindex, follow'><p>Text.</p>"
 
-    [ list, menu, hidden ].each { |body| assert_raises(NoDocument, body) { document(body) } }
+    lines  = "<main><ul>#{%w[a b c].map { "<li><a href='/#{it}'>#{it}</a> A line about this page.</li>" }.join}</ul></main>"
+
+    [ list, menu, lines, hidden ].each { |body| assert_raises(NoDocument, body) { document(body) } }
     assert_raises(NoDocument) { document("<p>Text.</p>", headers: { "x-robots-tag" => "none" }) }
   end
 

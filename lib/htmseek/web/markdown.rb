@@ -45,7 +45,7 @@ module Htmseek
 
       def walk(node)
         case node
-        when Nokogiri::XML::Text then @open << node.text.gsub(/\s+/, " ")
+        when Nokogiri::XML::Text then @open << node.text.gsub(/[[:space:]]+/, " ")
         when Nokogiri::XML::Element then element(node, node.name)
         end
       end

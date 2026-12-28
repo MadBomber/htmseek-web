@@ -18,6 +18,9 @@ module Htmseek
       # A date in an address, such as /2026/03/04/
       DATED = %r{/((?:19|20)\d\d)[/-](\d\d)[/-](\d\d)(?:[/-]|\z)}
 
+      # A date that people read, such as May 28, 2024 or 28 May 2024
+      WRITTEN = /\A(?:(?:published|posted|written)(?: on)?:? )?((?:[a-z]{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,?|\d{1,2}\.? [a-z]{3,9}\.?,?) (?:19|20)\d\d)\z/i
+
       LONGEST_NAME = 80
 
       module_function
@@ -27,7 +30,17 @@ module Htmseek
       # @return [Date, nil]
       def date(page, address)
         told = works(page).map { it["datePublished"] } + DATES.map { value(page.at(it)) }
-        told.lazy.filter_map { day(it) }.first || day(address[DATED] && $~.captures.join("-"))
+        told.lazy.filter_map { day(it) }.first || day(address[DATED] && $~.captures.join("-")) || written(page)
+      end
+
+      # @return [Date, nil] the date that stands by itself on the page, or that does so most often;
+      #   of several that are alike, nobody knows which it is
+      def written(page)
+        told = page.css("body *").select { it.element_children.empty? }.filter_map { it.text.gsub(/[[:space:]]+/, " ").strip[WRITTEN, 1] }
+        (first, most), (_, next_most) = told.tally.max_by(2, &:last)
+        Date.parse(first) if first && most != next_most
+      rescue Date::Error
+        nil
       end
 
       # @return [Array<String>] names, each once

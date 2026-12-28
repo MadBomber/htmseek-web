@@ -40,10 +40,10 @@ module Htmseek
         [ page.address, key ].compact.each { @trail.see(it) }
         @trail.add(page.links.select { @site.page?(it) }, distance + 1)
         keep(page, key) if key
-      rescue Refused, Trouble, Gone => e
+      rescue Refused, Trouble, Gone, NoDocument => e
         raise Unavailable, e.message if distance.zero?
 
-        fail_at(address, e)
+        fail_at(address, e) unless e.is_a?(NoDocument)
       end
 
       # @param asked [String]
