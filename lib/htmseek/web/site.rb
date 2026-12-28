@@ -4,10 +4,10 @@ module Htmseek
   module Web
     # One website during one reading: its robots.txt, and its pages as far as that allows
     class Site
-      PAGE     = 5_000_000  # bytes
-      RULES    = 500_000    # bytes, as RFC 9309 asks for
-      SITEMAP  = 50_000_000 # bytes, the largest that sitemaps.org allows
-      HTML     = %w[text/html application/xhtml+xml].freeze
+      # Bytes, and types. RFC 9309 asks for the size of the rules, sitemaps.org for that of a sitemap
+      PAGE     = Want.new(largest: 5_000_000, types: %w[text/html application/xhtml+xml].freeze)
+      RULES    = Want.new(largest: 500_000, types: nil)
+      SITEMAP  = Want.new(largest: 50_000_000, types: nil)
       PATIENCE = 60 # seconds; a site that wants a longer wait is not read
 
       # @return [String] its starting address
@@ -28,14 +28,14 @@ module Htmseek
       # @return [Page]
       def page(address)
         allow(address)
-        Page.new(@client.get(address, largest: PAGE, types: HTML) { allow(it) })
+        Page.new(@client.get(address, PAGE) { allow(it) })
       end
 
       # @return [String, nil] a sitemap's bytes, nil when there is none
       # @raise [Trouble] when it could not be asked for just now
       def sitemap(address)
         robots
-        @client.get(address, largest: SITEMAP).body
+        @client.get(address, SITEMAP).body
       rescue Gone, Refused
         nil
       end
@@ -48,7 +48,7 @@ module Htmseek
           wait = robots.delay
           raise Unavailable, "#{Address.server(start)} asks for #{wait.round} seconds between requests. That is too slow to read it" if wait > PATIENCE
 
-          @client.pause = [ @client.pause, wait ].max
+          @client.pace.at_least(wait)
         end
       end
 
@@ -60,7 +60,7 @@ module Htmseek
 
       # A robots.txt that is not there, or that nobody may see, allows everything
       def rules
-        Robots.new(@client.get("https://#{Address.server(start)}/robots.txt", largest: RULES).body, agent: Client::AGENT)
+        Robots.new(@client.get("https://#{Address.server(start)}/robots.txt", RULES).body, agent: Client::AGENT)
       rescue Gone
         Robots.new("", agent: Client::AGENT)
       rescue Refused, Trouble => e

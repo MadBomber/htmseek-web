@@ -12,9 +12,14 @@ WebMock.disable_net_connect!
 module FakeWebsite
   HOME = "https://example.org/"
 
+  # Instead of asking for the number of a server's name
+  PUBLIC = ->(_host) { [ "93.184.216.34" ] }
+
   # The source, but for looking up the server's number
   class Source < Htmseek::Web::Source
-    def look_up(_host) = [ "93.184.216.34" ]
+    private
+
+    def client = Htmseek::Web::Client.new(pause: setting("pause_seconds", 0), look_up: PUBLIC)
   end
 
   def self.included(test) = test.include(Htmseek::Web)
@@ -45,9 +50,9 @@ module FakeWebsite
     Source.new(attached)
   end
 
-  def client(pause: 0) = Htmseek::Web::Client.new(pause:, look_up: ->(_host) { [ "93.184.216.34" ] })
+  def client(pause: 0) = Htmseek::Web::Client.new(pause:, look_up: PUBLIC)
 
   def page(body, address: "https://example.org/a", headers: { "content-type" => "text/html" })
-    Htmseek::Web::Page.new(Htmseek::Web::Client::Reply.new(address:, headers:, body: body.b))
+    Htmseek::Web::Page.new(Htmseek::Web::Reply.new(address:, headers:, body: body.b))
   end
 end

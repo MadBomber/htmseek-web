@@ -9,27 +9,26 @@ module Htmseek
       # Between the title of a page and the name of its site
       BETWEEN = /\s+[|\u2013\u2014\u00b7\u00bb-]\s+/
 
-      # @return [String] where it came from in the end
-      attr_reader :address
-
-      # @param reply [Client::Reply]
+      # @param reply [Reply]
       def initialize(reply)
-        @address = reply.address
-        @headers = reply.headers
-        @html    = Nokogiri::HTML5(utf8(reply.body, reply.charset))
+        @reply = reply
+        @html  = Nokogiri::HTML5(reply.text)
       end
+
+      # @return [String] where it came from in the end
+      def address = @reply.address
 
       # @return [Array<String>] addresses it leads to, each once; those it asks not to follow are left out
       def links
         return [] if asks?("nofollow")
 
         base = Address.tidy(@html.at("base[href]")&.[]("href"), address) || address
-        @html.css("a[href]").reject { it["rel"].to_s.match?(/\bnofollow\b/i) || it["href"].start_with?("#") }
+        @html.css("a[href]:not([href^='#'])").reject { it["rel"].to_s.match?(/\bnofollow\b/i) }
              .filter_map { Address.tidy(it["href"], base) }.uniq
       end
 
-      # @return [String, nil] the address that the page gives as its own
-      def canonical = Address.tidy(@html.at("link[rel=canonical][href]")&.[]("href"), address)
+      # @return [Array<String>] the address that the page gives as its own, and the one it came from
+      def names = [ Address.tidy(@html.at("link[rel=canonical][href]")&.[]("href"), address), address ].compact.uniq
 
       # @return [Htmseek::Document]
       # @raise [NoDocument] when it is nothing to keep
@@ -63,9 +62,7 @@ module Htmseek
 
       # The heading of the text, if there is only one
       def heading
-        found = content&.css("h1").to_a
-        found = @html.css("h1") unless found.one?
-        found.first.text if found.one?
+        [ content, @html ].compact.lazy.map { it.css("h1") }.find(&:one?)&.text
       end
 
       # The <title> without the name of the site
@@ -75,24 +72,11 @@ module Htmseek
 
       # @param word [String] "noindex" or "nofollow"
       def asks?(word)
-        told = [ @headers["x-robots-tag"], *@html.css("meta[name]").select { it["name"].casecmp?("robots") }.map { it["content"] } ].join(",").downcase
+        told = [ @reply.headers["x-robots-tag"], *@html.css("meta[name]").select { it["name"].casecmp?("robots") }.map { it["content"] } ].join(",").downcase
         told.match?(/\b(?:#{word}|none)\b/)
       end
 
       def squeeze(text) = text.gsub(/[[:space:]]+/, " ").strip
-
-      # @param body [String] bytes
-      # @param charset [String, nil] as the server says
-      # @return [String] UTF-8, or the bytes when only the page can say what they are
-      def utf8(body, charset)
-        encoding = Encoding.find(charset) if charset
-        return body.dup.force_encoding(encoding).encode("UTF-8", invalid: :replace, undef: :replace).scrub if encoding
-
-        plain = body.dup.force_encoding("UTF-8")
-        plain.valid_encoding? ? plain : body
-      rescue ArgumentError, EncodingError
-        utf8(body, nil)
-      end
     end
   end
 end

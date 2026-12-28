@@ -1,101 +1,126 @@
 # frozen_string_literal: true
 
+require "nokogiri"
+
 module Htmseek
   module Web
     # Writes a piece of a page as Markdown: paragraphs, headings, lists, quotes,
     # code and tables. Links keep their words only
     class Markdown
-      BLOCKS = %w[address article aside blockquote body center dd details div dl dt fieldset figcaption figure footer form
-                  h1 h2 h3 h4 h5 h6 header hr li main ol p pre section summary table tbody tfoot thead tr ul].freeze
-      LISTS = %w[ul ol].freeze
-      TIGHT = %i[list table].freeze # no empty line between two of these
+      BLOCKS = %w[address article aside body center dd details div dl dt fieldset figcaption figure footer form
+                  header hr main p section summary table tbody tfoot thead].freeze
+      HEADINGS = (1..6).to_h { [ "h#{it}", "#{"#" * it} " ] }.freeze
+      TIGHT    = %i[list table].freeze # no empty line between two of these
+
+      # The kind of the lines that are being written, and what each begins with
+      Form = Struct.new(:kind, :mark) do
+        # @return [Array(Symbol, String)]
+        def line(text)
+          before = mark
+          self.mark = " " * before.length if kind == :list # only the first line of an item has the dash
+          [ kind, before + text ]
+        end
+      end
 
       # @param node [Nokogiri::XML::Node]
       # @return [String]
       def self.of(node) = new.write(node)
 
       def initialize
-        @blocks = [] # [ kind, text ]
-        @line   = +""
-        @depth  = 0
-        @kind   = :text
+        @lines = [] # [ kind, text ]
+        @open  = +""
+        @depth = 0
+        @form  = Form.new(:text, "")
       end
 
       # @return [String]
       def write(node)
         walk(node)
         finish
-        @blocks.each_cons(2).map { |(kind, text), (following, _)| text + (kind == following && TIGHT.include?(kind) ? "\n" : "\n\n") }
-               .push(@blocks.last&.last).join
+        @lines.chunk_while { |(kind, _), (following, _)| kind == following && TIGHT.include?(kind) }
+              .map { |lines| lines.map(&:last).join("\n") }.join("\n\n")
       end
 
       private
 
       def walk(node)
-        if node.text? then @line << node.text.gsub(/\s+/, " ")
-        elsif node.element? then element(node)
+        case node
+        when Nokogiri::XML::Text then @open << node.text.gsub(/\s+/, " ")
+        when Nokogiri::XML::Element then element(node, node.name)
         end
       end
 
-      def element(node)
-        case node.name
-        when "br" then @line << "\n"
-        when "pre" then alone(:text) { code(node) }
-        when /\Ah([1-6])\z/ then alone(:text, "#{"#" * $1.to_i} ") { children(node) }
-        when "li" then alone(:list, "#{"  " * [ @depth - 1, 0 ].max}- ") { children(node) }
-        when "blockquote" then alone(:quote, "> ") { children(node) }
-        when "tr" then alone(:table) { row(node) }
-        when *LISTS then deeper(node)
+      def element(node, name)
+        case name
+        when "br" then @open << "\n"
+        when "pre" then code(node.text)
+        when "ul", "ol" then list(node)
+        when "tr" then row(node.element_children)
         when *BLOCKS then block(node)
-        else children(node)
+        else marked(node, name)
+        end
+      end
+
+      # What begins with a mark; anything else is a part of its line
+      def marked(node, name)
+        form = form_of(name)
+        form ? alone(form) { block(node) } : children(node)
+      end
+
+      # @return [Form, nil]
+      def form_of(name)
+        case name
+        when *HEADINGS.keys then Form.new(:text, HEADINGS[name])
+        when "li" then Form.new(:list, "#{"  " * [ @depth - 1, 0 ].max}- ")
+        when "blockquote" then Form.new(:quote, "> ")
         end
       end
 
       def children(node) = node.children.each { walk(it) }
 
-      # Something that starts a line and ends one, in what it is in
+      # Something that starts a line and ends one
       def block(node)
         finish
         children(node)
         finish
       end
 
-      def deeper(node)
+      def list(node)
         @depth += 1
         block(node)
       ensure
         @depth -= 1
       end
 
-      # A line of its own kind. The mark goes before the first line only, but in a quote before each
-      def alone(kind, mark = "")
+      # Writes lines of another kind for a while
+      def alone(form)
         finish
-        before = [ @kind, @mark ]
-        @kind = kind
-        @mark = mark
+        before = @form
+        @form  = form
         yield
-        finish
       ensure
-        @kind, @mark = before
+        @form = before
       end
 
-      def code(node)
-        text = node.text.gsub(/\A\s*\n|\s+\z/, "")
-        @blocks << [ :text, "```\n#{text}\n```" ] unless text.empty?
+      def code(text)
+        finish
+        kept = text.gsub(/\A\s*\n|\s+\z/, "")
+        @lines << [ :text, "```\n#{kept}\n```" ] unless kept.empty?
       end
 
-      def row(node)
-        @line << node.element_children.map { it.text.gsub(/\s+/, " ").strip }.reject(&:empty?).join(" | ")
+      # @param cells [Nokogiri::XML::NodeSet]
+      def row(cells)
+        alone(Form.new(:table, "")) do
+          @open << cells.map { it.text.gsub(/[[:space:]]+/, " ").strip }.reject(&:empty?).join(" | ")
+          finish
+        end
       end
 
       # Closes the line that is being written
       def finish
-        text = @line.split("\n").map { it.gsub(/[[:space:]]+/, " ").strip }.reject(&:empty?).join("\n")
-        @line = +""
-        return if text.empty?
-
-        @blocks << [ @kind, "#{@mark}#{text}" ]
-        @mark = "#{" " * @mark.length}" if @kind == :list && @mark
+        text = @open.split("\n").map { it.gsub(/[[:space:]]+/, " ").strip }.reject(&:empty?).join("\n")
+        @open = +""
+        @lines << @form.line(text) unless text.empty?
       end
     end
   end

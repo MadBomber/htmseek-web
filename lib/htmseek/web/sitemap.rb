@@ -14,7 +14,14 @@ module Htmseek
 
       # `pages` is address => the text of its lastmod, or nil. `complete` is false
       # when a sitemap could not be read, or not to its end
-      Found = Data.define(:pages, :complete)
+      Found = Data.define(:pages, :complete) do
+        # @param most [Integer]
+        # @return [Array<Array(String, String)>] the last changed first; those without a day last, as the sitemap has them
+        def newest(most)
+          dated, others = pages.to_a.partition(&:last)
+          (dated.sort_by.with_index { |(_, changed), at| [ changed, -at ] }.reverse + others).first(most)
+        end
+      end
 
       # @param site [Site]
       def initialize(site)
@@ -27,10 +34,11 @@ module Htmseek
       # @return [Found, nil] nil when there is no sitemap that names a page
       # @raise [Trouble] when one cannot be asked for just now
       def read
-        named = @site.robots.sitemaps.filter_map { Address.tidy(it, @site.start) }
-        follow(named)
-        follow([ Address.tidy(USUAL, @site.start) ]) if @pages.empty?
-        Found.new(pages: @pages, complete: @complete) unless @pages.empty?
+        [ @site.robots.sitemaps, [ USUAL ] ].each do |named|
+          follow(named.filter_map { Address.tidy(it, @site.start) })
+          return Found.new(pages: @pages, complete: @complete) if @pages.any?
+        end
+        nil
       end
 
       private
@@ -67,11 +75,13 @@ module Htmseek
       # @return [Array<Array(String, String)>] addresses with their lastmod or nil
       def entries(xml, name)
         xml.xpath("/*/*[local-name()='#{name}']").filter_map do |node|
-          address, changed = %w[loc lastmod].map { |part| node.at_xpath("*[local-name()='#{part}']")&.text&.strip }
-          address = Address.tidy(address)
-          [ address, (changed unless changed.to_s.empty?) ] if address
+          address = Address.tidy(part(node, "loc"))
+          [ address, part(node, "lastmod") ] if address
         end
       end
+
+      # @return [String, nil] what a part of an entry says
+      def part(node, name) = node.at_xpath("*[local-name()='#{name}'][normalize-space()]")&.text&.strip
 
       # @return [String]
       def unpack(bytes)

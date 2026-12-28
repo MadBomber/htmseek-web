@@ -26,11 +26,11 @@ module Htmseek
       # @param base [String, nil] the page it was written in
       # @return [String, nil] its one spelling; nil for what is no web address
       def tidy(text, base = nil)
-        uri = parse(text, base)
-        return unless uri.is_a?(URI::HTTP) && uri.host
+        uri  = parse(text, base)
+        host = uri.host if uri.is_a?(URI::HTTP)
+        return unless host
 
-        path = uri.path.empty? ? "/" : uri.path
-        "https://#{uri.host.downcase}#{port(uri)}#{path}#{query(uri.query)}"
+        "https://#{host.downcase}#{port(uri)}#{uri.path.sub(/\A\z/, "/")}#{query(uri.query)}"
       end
 
       # @return [URI, nil]
@@ -42,7 +42,10 @@ module Htmseek
       end
 
       # @return [String] the port, if it is not the usual one
-      def port(uri) = uri.port == uri.default_port ? "" : ":#{uri.port}"
+      def port(uri)
+        number = uri.port
+        number == uri.default_port ? "" : ":#{number}"
+      end
 
       # @return [String] the query without what tracks readers, with its "?"
       def query(text)
@@ -57,14 +60,14 @@ module Htmseek
 
       # @return [Array<String>] why this cannot be a starting address, in words
       def problems(where)
-        uri = parse(where)
-        return [ "must be an address that begins with https://, such as https://example.org/" ] unless uri.is_a?(URI::HTTPS) && uri.host
-        return [ "must not have a name or a password in it" ] if uri.userinfo
-        return [ "must not name a port" ] unless uri.port == uri.default_port
-        return [ "must be the address of a public website" ] unless public_name?(uri.host)
-        return [ "must be the address of a page, not of a file" ] if file?(tidy(where))
+        uri  = parse(where)
+        host = uri.host if uri.is_a?(URI::HTTPS)
+        return [ "must be an address that begins with https://, such as https://example.org/" ] unless host
 
-        []
+        { "must not have a name or a password in it" => uri.userinfo,
+          "must not name a port" => uri.port != uri.default_port,
+          "must be the address of a public website" => !public_name?(host),
+          "must be the address of a page, not of a file" => file?(tidy(where)) }.select { |_, wrong| wrong }.keys
       end
 
       # @param host [String] a name with a dot, neither a number nor a computer nearby

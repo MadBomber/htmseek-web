@@ -95,7 +95,7 @@ class WebSourceTest < Minitest::Test
     slow = client(pause: 2)
     Site.new(HOME, slow).robots
 
-    assert_in_delta 9, slow.pause
+    assert_in_delta 9, slow.pace.pause
   end
 
   # Links

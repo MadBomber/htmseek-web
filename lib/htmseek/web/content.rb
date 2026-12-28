@@ -43,7 +43,8 @@ module Htmseek
       def place(page)
         part = PLACES.lazy.filter_map { |css| page.css(css).find { words?(it) } }.first
         articles = (part || page).css("article").reject { it.ancestors("article").any? }
-        articles.one? && words?(articles.first) ? articles.first : part
+        article, second = articles
+        article && !second && words?(article) ? article : part
       end
 
       # @return [Nokogiri::XML::Node, nil] what holds most of the paragraphs
@@ -51,8 +52,9 @@ module Htmseek
         weights = Hash.new(0)
         page.css("p, pre, blockquote").each do |node|
           length = node.text.length - linked(node)
-          weights[node.parent] += length
-          weights[node.parent.parent] += length / 2 if node.parent.parent&.element?
+          near, far = node.ancestors.first(2)
+          weights[near] += length
+          weights[far] += length / 2 if far&.element?
         end
         node, weight = weights.max_by(&:last)
         node if weight.to_i.positive?

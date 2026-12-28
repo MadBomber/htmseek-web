@@ -9,7 +9,9 @@ class WebClientTest < Minitest::Test
 
   def teardown = WebMock.reset!
 
-  def get(client = self.client, **) = client.get(A, largest: 100, types: [ "text/html" ], **)
+  WANT = Htmseek::Web::Want.new(largest: 100, types: [ "text/html" ])
+
+  def get(client = self.client) = client.get(A, WANT)
 
   def test_it_says_what_it_is_and_nothing_of_who_runs_it
     asked = serve("/a", "hello").with(headers: { "User-Agent" => "web-page-reader/1.0" })
@@ -58,7 +60,7 @@ class WebClientTest < Minitest::Test
     serve("/b", "there")
     seen = []
 
-    assert_equal [ "https://example.org/b", "there" ], client.get(A, largest: 100) { seen << it }.then { [ it.address, it.body ] }
+    assert_equal [ "https://example.org/b", "there" ], client.get(A, WANT) { seen << it }.then { [ it.address, it.body ] }
     assert_equal [ "https://example.org/b" ], seen
   end
 
@@ -85,7 +87,7 @@ class WebClientTest < Minitest::Test
     serve("/a", "hello")
     slow = client(pause: 5)
     waits = []
-    slow.define_singleton_method(:sleep) { |seconds| waits << seconds }
+    slow.pace.define_singleton_method(:sleep) { |seconds| waits << seconds }
     3.times { get(slow) }
 
     assert_equal 2, waits.size

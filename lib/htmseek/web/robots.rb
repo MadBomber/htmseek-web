@@ -4,6 +4,7 @@ module Htmseek
   module Web
     # What a site's robots.txt says to this plugin (RFC 9309)
     class Robots
+      # Allows or forbids the paths that begin with `path`
       Rule = Data.define(:allow, :path) do
         # @return [Regexp] "*" is anything, "$" at the end is the end
         def pattern
@@ -12,7 +13,20 @@ module Htmseek
         end
       end
 
-      Group = Struct.new(:agents, :rules, :delay)
+      # The names that some lines are for, and what those say. `open` while only names were read
+      Group = Struct.new(:agents, :rules, :delay, :open) do
+        def for?(agent) = agents.include?(agent)
+
+        # @param name [String] "allow", "disallow" or "crawl-delay"
+        def say(name, value)
+          self.open = false
+          if name == "crawl-delay"
+            self.delay = Float(value, exception: false)
+          elsif !value.empty?
+            rules << Rule.new(allow: name == "allow", path: value)
+          end
+        end
+      end
 
       # @return [Array<String>] the sitemaps it names
       attr_reader :sitemaps
@@ -41,39 +55,26 @@ module Htmseek
       def rules = @rules ||= own.flat_map(&:rules)
 
       # The groups for this plugin, or else those for everybody
-      def own
-        named = @groups.select { it.agents.include?(@agent) }
-        named.empty? ? @groups.select { it.agents.include?("*") } : named
-      end
+      def own = [ @agent, "*" ].lazy.map { |name| @groups.select { it.for?(name) } }.find(&:any?) || []
 
       # @param line [String]
       def read(line)
         name, value = line.sub(/#.*/, "").split(":", 2).map(&:strip)
         return unless value
 
-        case name.downcase
+        name = name.downcase
+        case name
         when "sitemap" then @sitemaps << value
-        when "user-agent" then address_to(value.downcase)
-        else say(name.downcase, value)
+        when "user-agent" then name_agent(value.downcase)
+        when "allow", "disallow", "crawl-delay" then @groups.last&.say(name, value)
         end
       end
 
       # Several names in a row share what follows
-      def address_to(agent)
-        @groups << Group.new([], [], nil) if @groups.empty? || @spoken
-        @spoken = false
-        @groups.last.agents << agent
-      end
-
-      def say(name, value)
-        return unless (group = @groups.last) && %w[allow disallow crawl-delay].include?(name)
-
-        @spoken = true
-        if name == "crawl-delay"
-          group.delay = Float(value, exception: false)
-        elsif !value.empty?
-          group.rules << Rule.new(allow: name == "allow", path: value)
-        end
+      def name_agent(agent)
+        group = @groups.last
+        @groups << group = Group.new([], [], nil, true) unless group&.open
+        group.agents << agent
       end
     end
   end

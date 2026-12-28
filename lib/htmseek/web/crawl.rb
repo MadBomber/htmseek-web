@@ -12,62 +12,46 @@ module Htmseek
 
       # @param site [Site]
       # @param depth [Integer] links away from the start
-      # @param most [Integer] pages to ask for
-      def initialize(site, depth:, most:)
+      def initialize(site, depth:)
         @site     = site
-        @depth    = depth
-        @most     = most
+        @trail    = Trail.new(site.start, depth)
         @failures = {}
         @entries  = []
-        @waiting  = [ [ site.start, 0 ] ]
-        @seen     = { site.start => true }
-        @complete = true
       end
 
+      # @param most [Integer] pages to ask for
       # @return [Htmseek::Listing]
       # @raise [Htmseek::Unavailable] when the starting address cannot be read
-      def listing
-        asked = 0
-        while (address, depth = @waiting.shift)
-          break @complete = false if asked >= @most
+      def listing(most:)
+        most.times do
+          address, distance = @trail.next
+          break unless address
 
-          asked += 1
-          visit(address, depth)
+          visit(address, distance)
         end
-        Listing.new(entries: @entries.uniq(&:key), complete: @complete)
+        Listing.new(entries: @entries.uniq(&:key), complete: @trail.walked? && failures.empty?)
       end
 
       private
 
-      def visit(address, depth)
+      def visit(address, distance)
         page = @site.page(address)
-        key  = own_address(page, address)
-        @seen[page.address] = true
-        go_on(page.links, depth + 1)
+        key  = key_of(address, page.names)
+        [ page.address, key ].compact.each { @trail.see(it) }
+        @trail.add(page.links.select { @site.page?(it) }, distance + 1)
         keep(page, key) if key
       rescue Refused, Trouble, Gone => e
-        fail_at(address, depth, e)
+        raise Unavailable, e.message if distance.zero?
+
+        fail_at(address, e)
       end
 
-      # @return [String, nil] the name of the page; nil when it is, or will be, listed under another address
-      def own_address(page, asked)
-        return if page.address != asked && @seen[page.address]
-
-        own = page.canonical
-        return page.address if own.nil? || [ page.address, asked ].include?(own) || !@site.page?(own)
-        return if @seen[own]
-
-        @seen[own] = true
-        own
-      end
-
-      def go_on(addresses, depth)
-        fresh = addresses.select { !@seen[it] && @site.page?(it) }
-        return if fresh.empty?
-        return @complete = false if depth > @depth
-
-        fresh.each { @seen[it] = true }
-        @waiting.concat(fresh.map { [ it, depth ] })
+      # @param asked [String]
+      # @param names [Array<String>] addresses of the page, the best first
+      # @return [String, nil] the one to list it under; nil when that one is, or will be, listed by itself
+      def key_of(asked, names)
+        key = names.find { @site.page?(it) }
+        key if [ asked ].include?(key) || !@trail.seen?(key)
       end
 
       def keep(page, key)
@@ -79,13 +63,10 @@ module Htmseek
 
       # A page that is gone may be one that was read before. One that cannot be read
       # is listed all the same, so that the reading can say why
-      def fail_at(address, depth, error)
-        raise Unavailable, error.message if depth.zero?
-        return @entries << Entry.new(key: address, gone: true) if error.is_a?(Gone)
-
-        @complete = false
-        @failures[address] = error
-        @entries << Entry.new(key: address)
+      def fail_at(address, error)
+        gone = error.is_a?(Gone)
+        failures[address] = error unless gone
+        @entries << Entry.new(key: address, gone:)
       end
     end
   end
