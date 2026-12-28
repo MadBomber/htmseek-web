@@ -6,7 +6,7 @@ module Htmseek
     module Content
       # Never part of the text
       NOISE = "script, style, noscript, template, svg, canvas, iframe, object, video, audio, form, button, input, select, textarea, dialog, nav, " \
-              "body > header, body > footer, aside, [hidden], [aria-hidden=true], [role=navigation], [role=banner], [role=contentinfo], " \
+              "body > header, body > footer, aside, [role=navigation], [role=banner], [role=contentinfo], " \
               "[role=search], [role=complementary], [role=dialog]"
 
       # Classes and ids of what is around a text. The whole name counts, so that

@@ -9,13 +9,14 @@ module Htmseek
       # Between the title of a page and the name of its site
       BETWEEN = /\s+[|\u2013\u2014\u00b7\u00bb-]\s+/
 
-      # @param reply [Reply]
-      # @raise [Refused] when it is nested too deeply, or has too many attributes
+      # @param reply [Http::Reply]
+      # @raise [Http::Refused] when it is nested too deeply, or has too many attributes
       def initialize(reply)
         @reply = reply
         @html  = Nokogiri::HTML5(reply.text)
+        @seen  = Hidden.without(@html)
       rescue ArgumentError => e
-        raise Refused, "#{address} cannot be read as a page: #{e.message}"
+        raise Http::Refused, "#{Http::Address.shown(address)} cannot be read as a page: #{e.message}"
       end
 
       # @return [String] where it came from in the end
@@ -41,20 +42,18 @@ module Htmseek
 
       # @param least [Integer] letters that it must have
       # @return [Htmseek::Document]
-      # @raise [NoDocument] when it is nothing to keep
-      # @raise [Unsure] when it has no text, or hardly any: it may say "back soon"
+      # @raise [Htmseek::Skip] when it is nothing to keep
+      # @raise [Thin] when it has no text, or hardly any
       def document(least: 0)
-        raise NoDocument, "#{address} asks not to be indexed" if asks?("noindex")
-        raise Unsure, "#{address} has no text that can be read without running its scripts" if text.empty?
-        raise Unsure, "#{address} has hardly any words" if text.length < least
-        raise NoDocument, "#{address} only leads to other pages" if Content.index?(content)
+        check(least)
 
         Document.new(title:, text:, address:, date: Byline.date(@html, address), facets: { "site" => site },
-                     people: Byline.names(@html).map { Person.new(name: it) })
+                     people: Byline.names(@html).map { Person.new(name: it) }, note: Noted.of(@reply))
       end
 
       # @return [String] its heading, or else what its head says, or else its address
       def title
+        headline = @html.at("head title, title")&.text.to_s.split(BETWEEN).first # without the name of the site
         @title ||= [ heading, meta("og:title"), headline ].compact.map { squeeze(it) }.find { !it.empty? } || address
       end
 
@@ -69,15 +68,21 @@ module Htmseek
 
       private
 
-      def content = @content ||= Content.of(@html)
+      def check(least)
+        error, reason = if asks?("noindex") then [ Skip, "asks not to be indexed" ]
+        elsif text.empty? then [ Thin, "has no text that can be read without running its scripts" ]
+        elsif text.length < least then [ Thin, "has hardly any words" ]
+        elsif Content.index?(content) then [ Skip, "only leads to other pages" ]
+        end
+        raise error, "#{Http::Address.shown(address)} #{reason}" if error
+      end
+
+      def content = @content ||= Content.of(@seen)
 
       # The heading of the text, if there is only one
       def heading
-        [ content, @html ].compact.lazy.map { it.css("h1") }.find(&:one?)&.text
+        [ content, @seen ].compact.lazy.map { it.css("h1") }.find(&:one?)&.text
       end
-
-      # The <title> without the name of the site
-      def headline = @html.at("head title, title")&.text.to_s.split(BETWEEN).first
 
       def meta(property) = @html.at("meta[property='#{property}'], meta[name='#{property}']")&.[]("content")
 

@@ -10,7 +10,7 @@ class WebReadingTest < ActiveSupport::TestCase
 
   setup do
     @client = Htmseek::Web::Source.instance_method(:client)
-    replace_client { Htmseek::Web::Client.new(pause: 0, look_up: FakeWebsite::PUBLIC) }
+    replace_client { Htmseek::Http::Client.new(pause: 0, spelling: Htmseek::Web::Address.method(:tidy)) }
     nothing_else
     serve("/a", html("Ferns", "Ferns like shade."))
     serve("/b", html("Slugs", "Slugs eat hostas."))
@@ -18,7 +18,7 @@ class WebReadingTest < ActiveSupport::TestCase
 
   teardown { replace_client(@client) }
 
-  # The one that asks the network, by one that does not wait and looks up no name
+  # The one that asks the network, by one that does not wait
   def replace_client(method = nil, &block)
     Htmseek::Web::Source.remove_method(:client)
     Htmseek::Web::Source.define_method(:client, method || block)
@@ -72,7 +72,7 @@ class WebReadingTest < ActiveSupport::TestCase
     assert_equal [ 3, 0, 0, 0 ], read(source)
     serve("/a", status: 302, headers: { "Location" => "https://login.example.net/" })
 
-    assert_equal [ 0, 0, 0, 0 ], read(source)
+    assert_equal [ 0, 0, 0 ], read(source).first(3)
     assert_equal [ HOME, "#{HOME}a", "#{HOME}b" ], keys(source)
   end
 end

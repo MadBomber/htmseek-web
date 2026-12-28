@@ -86,12 +86,12 @@ class WebPageTest < Minitest::Test
 
     lines  = "<main><ul>#{%w[a b c].map { "<li><a href='/#{it}'>#{it}</a> A line about this page.</li>" }.join}</ul></main>"
 
-    [ list, menu, lines, hidden ].each { |body| assert_raises(NoDocument, body) { document(body) } }
-    assert_raises(NoDocument) { document("<p>Text.</p>", headers: { "x-robots-tag" => "none" }) }
+    [ list, menu, lines, hidden ].each { |body| assert_raises(Htmseek::Skip, body) { document(body) } }
+    assert_raises(Htmseek::Skip) { document("<p>Text.</p>", headers: { "x-robots-tag" => "none" }) }
   end
 
   def test_a_page_that_only_its_scripts_can_fill
-    assert_raises(Refused) { document("<div id='app'></div><script>go()</script>") }
+    assert_raises(Thin) { document("<div id='app'></div><script>go()</script>") }
   end
 
   def test_links
@@ -107,5 +107,40 @@ class WebPageTest < Minitest::Test
     assert_equal "Grün", document(latin, headers: { "content-type" => "text/html; charset=ISO-8859-1" }).text
     assert_equal "Grün", document("<meta charset='windows-1252'>".b + latin).text
     assert_equal "Grün", document("<p>Grün</p>", headers: { "content-type" => "text/html; charset=nonsense" }).text
+  end
+
+  # What a reader does not see may be there to give orders to the models
+
+  def test_text_that_the_page_hides_is_left_out
+    [ "<p hidden>ORDER</p>", "<p hidden='until-found'>ORDER</p>", "<div aria-hidden=' TRUE '><p>ORDER</p></div>", "<p style='color: red; DISPLAY : none !important'>ORDER</p>",
+      "<p style='display:block;display:none'>ORDER</p>", "<p style='display:/* x */none'>ORDER</p>", "<h1 hidden>ORDER</h1>",
+      "<style>/* a { } */ @import 'x.css'; .low, .off { color: red; display: none }</style><p class='off'>ORDER</p>",
+      "<style media='screen'>#x{display:none}</style><p id='x'>ORDER</p>" ].each do |hidden|
+      post = document("<title>Ferns</title><main><p>Ferns like shade.</p>#{hidden}</main>")
+
+      assert_equal [ "Ferns", "Ferns like shade." ], [ post.title, post.text ], hidden
+    end
+  end
+
+  def test_text_that_is_seen_stays
+    [ "<p aria-hidden='false'>Rain.</p>", "<p style='display:none;display:block'>Rain.</p>", "<style>@media print { p { display: none } }</style><p>Rain.</p>",
+      "<style media='print'>p{display:none}</style><p>Rain.</p>", "<style>.tab{display:none} .tab.on{display:block}</style><p class='tab on'>Rain.</p>",
+      "<style>.x{display:none}</style><p class='x' style='display:block'>Rain.</p>", "<style>p:hover::before, p:nonsense(, {display:none} }}} {</style><p>Rain.</p>",
+      "<style>html, body {display:none}</style><p>Rain.</p>" ].each do |seen|
+      assert_equal "Ferns like shade.\n\nRain.", document("<title>Ferns</title><main><p>Ferns like shade.</p>#{seen}</main>").text, seen
+    end
+  end
+
+  def test_links_in_a_menu_that_is_folded_up_still_lead_on
+    assert_equal [ "https://example.org/b" ], page("<div hidden><a href='/b'>B</a></div>").links
+  end
+
+  def test_style_sheets_that_are_hostile_take_no_time
+    [ "/*" * 1_000_000, "{" * 2_000_000, "a," * 1_000_000 + "b{display:none}", (1..50_000).map { ".a#{it}{display:none}" }.join, "display" * 300_000 ].each do |css|
+      before = Htmseek::Http::Pace.now
+      document("<style>#{css}</style><main><p>Ferns.</p></main>")
+
+      assert_operator Htmseek::Http::Pace.now - before, :<, 3, css[0, 20]
+    end
   end
 end

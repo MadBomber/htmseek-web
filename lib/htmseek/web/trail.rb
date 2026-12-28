@@ -21,7 +21,10 @@ module Htmseek
       # @param address [String] one that needs no visit any more
       def see(address) = @seen << address
 
-      # @return [Boolean] whether all was visited, and nothing left out for being too far away
+      # There may be links that nobody could read
+      def break_off = @cut = true
+
+      # @return [Boolean] whether all was visited, and nothing left out for being too far away or unread
       def walked? = @waiting.empty? && !@cut
 
       # @param addresses [Array<String>] links of one page

@@ -5,6 +5,7 @@ require "minitest/mock"
 require "webmock/minitest"
 require_relative "../../../lib/htmseek/contracts"
 require_relative "../../../plugins/web/lib/htmseek-web"
+require "htmseek/http/made_up"
 
 WebMock.disable_net_connect!
 
@@ -12,16 +13,6 @@ WebMock.disable_net_connect!
 # WebMock fakes the answers, and the server's number is made up, so nothing asks the network
 module FakeWebsite
   HOME = "https://example.org/"
-
-  # Instead of asking for the number of a server's name
-  PUBLIC = ->(_host) { [ "93.184.216.34" ] }
-
-  # The source, but for looking up the server's number
-  class Source < Htmseek::Web::Source
-    private
-
-    def client = Htmseek::Web::Client.new(pause: setting("pause_seconds", 0), look_up: PUBLIC)
-  end
 
   def self.included(test) = test.include(Htmseek::Web)
 
@@ -46,14 +37,15 @@ module FakeWebsite
   end
 
   # @param settings [Hash] beside a wait of nothing, and pages of any length
-  def reading(where: HOME, **settings)
-    attached = Htmseek::Attached.new(id: 1, name: "Garden", where:, settings: { "pause_seconds" => 0, "least_letters" => 0 }.merge(settings.transform_keys(&:to_s)))
-    Source.new(attached)
+  # @param known [Hash{String => Htmseek::KnownEntry}]
+  def reading(where: HOME, known: {}, **settings)
+    attached = Htmseek::Attached.new(id: 1, name: "Garden", where:, known:, settings: { "pause_seconds" => 0, "least_letters" => 0 }.merge(settings.transform_keys(&:to_s)))
+    Htmseek::Web::Source.new(attached)
   end
 
-  def client(pause: 0) = Htmseek::Web::Client.new(pause:, look_up: PUBLIC)
+  def client(pause: 0) = Htmseek::Http::Client.new(pause:, spelling: Htmseek::Web::Address.method(:tidy))
 
   def page(body, address: "https://example.org/a", headers: { "content-type" => "text/html" })
-    Htmseek::Web::Page.new(Htmseek::Web::Reply.new(address:, headers:, body: body.b))
+    Htmseek::Web::Page.new(Htmseek::Http::Reply.new(address:, headers:, body: body.b))
   end
 end

@@ -3,6 +3,7 @@ title: Websites
 group: Sources
 keys:
   limit:
+    title: New pages in one reading
     type: integer
     default: 50
     min: 1
@@ -10,6 +11,7 @@ keys:
     per_source: true
     help: New pages taken in one reading. The others come with the next ones.
   most_pages:
+    title: Pages looked at in one reading
     type: integer
     default: 200
     min: 1
@@ -17,6 +19,7 @@ keys:
     per_source: true
     help: Pages of the site that one reading looks at. It is less if waiting between them would take more than two hours. If the site has more, removed pages are not noticed, unless a link still leads to them.
   depth:
+    title: Links to follow from the start
     type: integer
     default: 3
     min: 0
@@ -24,6 +27,7 @@ keys:
     per_source: true
     help: How many links away from the starting address a page may be. Used only where the site has no sitemap. If there are pages further away, removed pages are not noticed, unless a link still leads to them.
   least_letters:
+    title: Letters a page must have
     type: integer
     default: 250
     min: 0
@@ -31,6 +35,7 @@ keys:
     per_source: true
     help: Pages with fewer letters of text are not kept, such as a search form or a line of welcome.
   pause_seconds:
+    title: Seconds between two requests
     type: integer
     default: 2
     min: 1

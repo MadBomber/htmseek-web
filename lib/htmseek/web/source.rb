@@ -8,7 +8,7 @@ module Htmseek
 
       def self.about
         SourceInfo.new(kind: "web", title: "Website", description: "The pages of a website, by its sitemap or its links",
-                       noun: "websites", where_label: "Starting address", where_hint: HINT,
+                       noun: "websites", format: :markdown, where_label: "Starting address", where_hint: HINT,
                        limit_setting: "limit", text: "page")
       end
 
@@ -23,21 +23,19 @@ module Htmseek
         found = Sitemap.new(site).read
         most  = site.at_most(setting("most_pages", 200))
         found ? found.listing(most) : crawl(most)
-      rescue Trouble => e
+      rescue Http::Trouble => e
         raise Unavailable, e.message
       end
 
       # @param entry [Htmseek::Entry]
-      # @return [Htmseek::Document]
+      # @return [Htmseek::Document, :unchanged]
+      # @raise [Htmseek::Skip] there is nothing to keep
       def fetch(entry)
         key = entry.key
         raise failures[key] if failures.key?(key)
 
-        site.page(key).document(least:)
-      rescue NoDocument => e
-        # STOPGAP(6.2): a source cannot say "this is nothing to keep". Gone comes nearest: the core then treats it as not listed.
-        # What may be there again tomorrow is Unsure, an ordinary failure, so that the core keeps what it has
-        raise Gone, e.message
+        page = site.page(key, note: Noted.before(attached.known[key]))
+        page == UNCHANGED ? page : page.document(least:)
       end
 
       private
@@ -46,7 +44,7 @@ module Htmseek
 
       def site = @site ||= Site.new(attached.where, client)
 
-      def client = Client.new(pause: setting("pause_seconds", 2))
+      def client = Http::Client.new(pause: setting("pause_seconds", 2), spelling: Address.method(:tidy))
 
       def least = setting("least_letters", 250)
 

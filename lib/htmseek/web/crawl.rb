@@ -14,7 +14,7 @@ module Htmseek
         @finds = Finds.new(least)
       end
 
-      # @return [Hash{String => StandardError}] pages that could not be read, and why
+      # @return [Hash{String => StandardError}] pages in doubt, and why
       def failures = @finds.failures
 
       # @param most [Integer] pages to ask for
@@ -43,13 +43,19 @@ module Htmseek
       rescue StandardError => e
         raise Unavailable, e.message if address == @site.start
 
-        @finds.miss(address, e)
+        miss(address, e)
+      end
+
+      # A page that did not come may be the only one that leads to others
+      def miss(address, error)
+        @finds.miss(address, error)
+        @trail.break_off unless error.is_a?(Skip) || error.is_a?(Gone)
       end
 
       # @param address [String] what was asked for. The page may have come from another one
       def arrive(address, page)
         found = page.address
-        @finds.miss(address, Unsure.new("#{address} leads to #{found} for now")) unless page.lasting?
+        miss(address, Http::Elsewhere.new("#{address} leads to #{found} for now")) unless page.lasting?
         @finds.keep(page) if found == address || !@trail.seen?(found)
         @trail.see(found)
       end

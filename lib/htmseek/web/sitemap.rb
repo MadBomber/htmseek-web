@@ -13,9 +13,6 @@ module Htmseek
       LARGEST = 10_000_000 # bytes, unpacked. Of a larger one the first part is read
       ALL     = 50_000_000 # bytes of all sitemaps together, then no more are asked for
 
-      # Part of each stamp. Raise it when pages are read in another way, so that all are read again
-      READER = "r2"
-
       # `pages` is address => the text of its lastmod, or nil. `complete` is false
       # when a sitemap could not be read, or not to its end
       Found = Data.define(:pages, :complete) do
@@ -43,7 +40,7 @@ module Htmseek
       end
 
       # @return [Found, nil] nil when there is no sitemap that names a page
-      # @raise [Trouble] when one cannot be asked for just now
+      # @raise [Http::Trouble] when one cannot be asked for just now
       def read
         [ @site.robots.sitemaps, [ USUAL ] ].each do |named|
           @complete = true # names in robots.txt that lead nowhere do not count, if the usual one is there
@@ -82,7 +79,7 @@ module Htmseek
         bytes = unpack(bytes.to_s)
         size  = @asked[address] = bytes.bytesize
         @complete = false unless size.between?(1, LARGEST - 1)
-        size < LARGEST ? bytes : Letters.up_to_last(bytes, %r{</(?:\w+:)?(?:url|sitemap)>}n)
+        size < LARGEST ? bytes : Http::Letters.up_to_last(bytes, %r{</(?:\w+:)?(?:url|sitemap)>}n)
       rescue Zlib::Error
         @complete = false
         ""

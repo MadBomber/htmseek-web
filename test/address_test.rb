@@ -31,11 +31,14 @@ class WebAddressTest < Minitest::Test
     end
   end
 
-  def test_numbers_that_are_not_the_public_internet
-    %w[127.0.0.1 10.1.2.3 192.168.1.1 172.16.0.1 169.254.169.254 100.64.0.1 0.0.0.0 ::1 fe80::1 fd00::1 ::ffff:10.0.0.1 2002:a00:1::1 2001:0:1::1 fec0::1 64:ff9b:1::a00:1 64:ff9b::a00:1].each do |ip|
-      refute Address.public_ip?(ip), ip
+  def test_an_intranet_may_be_attached_only_where_the_setting_says_so
+    inside = [ "https://nas/", "https://nas.local/", "https://wiki.intranet/a" ]
+    never  = [ "https://localhost/", "https://my.localhost/", "https://127.0.0.1/", "https://[::1]/", "https://10.0.0.1/" ]
+    Htmseek::Http.stub(:intranet?, true) do
+      inside.each { assert_empty Address.problems(it), it }
+      never.each { refute_empty Address.problems(it), it }
     end
-    %w[93.184.216.34 2606:2800:220:1::1].each { assert Address.public_ip?(it), it }
+    inside.each { refute_empty Address.problems(it), it }
   end
 
   def test_two_spellings_are_one_place

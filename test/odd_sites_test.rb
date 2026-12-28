@@ -11,6 +11,7 @@ class WebOddSitesTest < Minitest::Test
 
   def keys(listing) = listing.entries.map { it.key.delete_prefix("https://example.org") }
   def entry(path)   = Htmseek::Entry.new(key: "https://example.org#{path}")
+  def doubtful(listing) = keys(listing.with(entries: listing.entries.select(&:doubt)))
   def index(*names) = "<sitemapindex>#{names.map { "<sitemap><loc>https://example.org#{it}</loc></sitemap>" }.join}</sitemapindex>"
 
   def test_a_page_that_cannot_be_parsed_is_that_page_s_matter
@@ -25,8 +26,8 @@ class WebOddSitesTest < Minitest::Test
 
     assert_equal %w[/ /a /deep /wide], keys(listing).sort
     refute listing.complete
-    assert_raises(Refused) { source.fetch(entry("/deep")) }
-    assert_raises(Refused) { reading.fetch(entry("/wide")) }
+    assert_raises(Htmseek::Http::Refused) { source.fetch(entry("/deep")) }
+    assert_raises(Htmseek::Http::Refused) { reading.fetch(entry("/wide")) }
   end
 
   def test_whatever_else_goes_wrong_with_a_page_is_that_page_s_matter
@@ -45,7 +46,7 @@ class WebOddSitesTest < Minitest::Test
     serve("/a", html("A", "Ferns."))
     listing = reading.list
 
-    assert_equal [ %w[/a], false ], [ keys(listing), listing.complete ]
+    assert_equal [ %w[/ /a], [ "/" ], true ], [ keys(listing), doubtful(listing), listing.complete ]
   end
 
   # Below the starting address only
@@ -77,25 +78,49 @@ class WebOddSitesTest < Minitest::Test
     serve("/b", "<div id=app></div>")
     listing = reading.list
 
-    assert_equal [ %w[/], false ], [ keys(listing), listing.complete ]
-    %w[/a /b].each { |path| assert_raises(Refused, path) { reading.fetch(entry(path)) } }
+    assert_equal [ %w[/ /a /b], %w[/a /b], false ], [ keys(listing), doubtful(listing), listing.complete ]
+    assert_raises(Htmseek::Http::Elsewhere) { reading.fetch(entry("/a")) }
+    assert_raises(Thin) { reading.fetch(entry("/b")) }
   end
 
   def test_a_redirect_for_now_leaves_the_question_open_and_one_for_good_does_not
-    { 302 => false, 307 => false, 301 => true, 308 => true }.each do |status, complete|
+    { 302 => false, 307 => false, 301 => true, 308 => true }.each do |status, for_good|
       serve("/", html("Home", "A garden.", links: %w[/a]))
       serve("/a", status:, headers: { "Location" => "/login" })
       serve("/login", html("Login", "Who are you?"))
       listing = reading.list
 
-      assert_equal [ %w[/ /login], complete ], [ keys(listing), listing.complete ], status
+      assert_equal [ for_good ? [] : %w[/a], for_good ], [ doubtful(listing), listing.complete ], status
+      assert_equal %w[/ /login], keys(listing) - doubtful(listing), status
     end
   end
 
-  def test_what_is_not_wanted_is_gone
+  def test_what_is_not_wanted_is_skipped_and_what_is_not_there_is_gone
     serve("/hidden", "<meta name=robots content=noindex><p>Text.</p>")
+    serve("/photo", "png", type: "image/png")
 
-    [ "/hidden", "/not-there" ].each { |path| assert_raises(Htmseek::Gone, path) { reading.fetch(entry(path)) } }
+    %w[/hidden /photo].each { |path| assert_raises(Htmseek::Skip, path) { reading.fetch(entry(path)) } }
+    assert_raises(Htmseek::Gone) { reading.fetch(entry("/not-there")) }
+  end
+
+  def test_one_thin_page_does_not_keep_the_missing_ones_from_being_noticed
+    serve("/", html("Home", "Ferns like shade. " * 20, links: %w[/thin]))
+    serve("/thin", html("Thin", "Back soon.", links: %w[/below]))
+    serve("/below", html("Below", "Slugs eat hostas. " * 20))
+    listing = reading(least_letters: 250).list
+    doubt   = listing.entries.find(&:doubt)
+
+    assert_equal [ %w[/ /thin /below], true ], [ keys(listing), listing.complete ]
+    assert_equal [ "#{HOME}thin", "#{HOME}thin has hardly any words" ], [ doubt.key, doubt.doubt ]
+  end
+
+  # A page that did not come may be the only one that leads to others
+  def test_a_page_that_did_not_come_leaves_the_question_open
+    serve("/", html("Home", "A garden.", links: %w[/blog]))
+    serve("/blog", status: 500)
+    listing = reading.list
+
+    assert_equal [ %w[/blog], false ], [ doubtful(listing), listing.complete ]
   end
 
   def test_pages_that_all_name_the_first_page_as_their_own_are_kept
@@ -121,8 +146,8 @@ class WebOddSitesTest < Minitest::Test
     listing = reading(least_letters: 250).list
 
     # It may be a page that says "back soon", so nothing follows from it
-    assert_equal [ %w[/a], false ], [ keys(listing), listing.complete ]
-    assert_raises(Refused) { reading(least_letters: 250).fetch(entry("/")) }
+    assert_equal [ %w[/], true ], [ doubtful(listing), listing.complete ]
+    assert_raises(Htmseek::Skip) { reading(least_letters: 250).fetch(entry("/")) }
   end
 
   def test_what_the_start_names_as_its_own_address_may_fail_alone
@@ -146,24 +171,24 @@ class WebOddSitesTest < Minitest::Test
   def test_no_more_than_fifty_sitemaps_are_asked_and_the_rest_are_not_even_looked_at
     serve("/sitemap.xml", index(*(1..100_000).map { "/s#{it}.xml" }))
     (1..60).each { serve("/s#{it}.xml", urlset("#{HOME}p#{it}" => nil)) }
-    before  = Pace.now
+    before  = Htmseek::Http::Pace.now
     listing = reading.list
 
     assert_equal [ 49, false ], [ listing.entries.size, listing.complete ]
     assert_not_requested :get, "#{HOME}s50.xml"
-    assert_operator Pace.now - before, :<, 10
+    assert_operator Htmseek::Http::Pace.now - before, :<, 10
   end
 
   def test_a_sitemap_reads_no_files_and_does_not_swell
     lol = (1..9).map { |at| "<!ENTITY l#{at} \"#{"&l#{at - 1};" * 10}\">" }.join
     dtd = "<!DOCTYPE urlset [<!ENTITY file SYSTEM \"file:///etc/passwd\"><!ENTITY l0 \"lol\">#{lol}]>"
     serve("/sitemap.xml", "#{dtd}<urlset><url><loc>#{HOME}a</loc></url><url><loc>#{HOME}&file;</loc></url><url><loc>#{HOME}&l9;</loc></url></urlset>")
-    before  = Pace.now
+    before  = Htmseek::Http::Pace.now
     listing = reading.list
 
     assert_includes keys(listing), "/a"
     assert(keys(listing).all? { it.length < 5_000 && !it.include?("root") })
-    assert_operator Pace.now - before, :<, 2
+    assert_operator Htmseek::Http::Pace.now - before, :<, 2
   end
 
   def test_of_a_sitemap_that_is_too_large_the_first_part_is_read
@@ -196,7 +221,7 @@ class WebOddSitesTest < Minitest::Test
   end
 
   def test_one_reading_waits_for_two_hours_at_most
-    site = ->(pause) { Site.new(HOME, client(pause:)).at_most(5_000) }
+    site = ->(pause) { Htmseek::Http::Pace.forget && Site.new(HOME, client(pause:)).at_most(5_000) }
 
     assert_equal [ 5_000, 3_600, 120 ], [ 0, 2, 60 ].map(&site)
     serve("/robots.txt", "User-agent: *\nCrawl-delay: 30")
