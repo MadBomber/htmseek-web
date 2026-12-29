@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "nokogiri"
-
 module Htmseek
   module Web
     # Writes a piece of a page as Markdown: paragraphs, headings, lists, quotes,
@@ -11,6 +9,9 @@ module Htmseek
                   header hr main p section summary table tbody tfoot thead].freeze
       HEADINGS = (1..6).to_h { [ "h#{it}", "#{"#" * it} " ] }.freeze
       TIGHT    = %i[list table].freeze # no empty line between two of these
+
+      # Lists in lists: more are written as if they were so many
+      DEEPEST = 20
 
       # The kind of the lines that are being written, and what each begins with
       Form = Struct.new(:kind, :mark) do
@@ -22,9 +23,14 @@ module Htmseek
         end
       end
 
-      # @param node [Nokogiri::XML::Node]
+      # @param node [Tree::Element]
+      # @param title [String] left out when the text begins with it as a heading
       # @return [String]
-      def self.of(node) = new.write(node)
+      def self.of(node, title:)
+        text = new.write(node)
+        head, rest = text.split("\n", 2)
+        HEADINGS.each_value.any? { head == it + title } ? rest.to_s.lstrip : text
+      end
 
       def initialize
         @lines = [] # [ kind, text ]
@@ -45,8 +51,8 @@ module Htmseek
 
       def walk(node)
         case node
-        when Nokogiri::XML::Text then @open << node.text.gsub(/[[:space:]]+/, " ")
-        when Nokogiri::XML::Element then element(node, node.name)
+        when String then @open << node.gsub(/[[:space:]]+/, " ")
+        when Tree::Element then element(node, node.name)
         end
       end
 
@@ -55,7 +61,7 @@ module Htmseek
         when "br" then @open << "\n"
         when "pre" then code(node.text)
         when "ul", "ol" then list(node)
-        when "tr" then row(node.element_children)
+        when "tr" then row(node.elements)
         when *BLOCKS then block(node)
         else marked(node, name)
         end
@@ -71,7 +77,7 @@ module Htmseek
       def form_of(name)
         case name
         when *HEADINGS.keys then Form.new(:text, HEADINGS[name])
-        when "li" then Form.new(:list, "#{"  " * [ @depth - 1, 0 ].max}- ")
+        when "li" then Form.new(:list, "#{"  " * (@depth - 1).clamp(0, DEEPEST)}- ")
         when "blockquote" then Form.new(:quote, "> ")
         end
       end
@@ -104,11 +110,11 @@ module Htmseek
 
       def code(text)
         finish
-        kept = text.gsub(/\A\s*\n|\s+\z/, "")
+        kept = text.sub(/\A\s*\n/, "").rstrip
         @lines << [ :text, "```\n#{kept}\n```" ] unless kept.empty?
       end
 
-      # @param cells [Nokogiri::XML::NodeSet]
+      # @param cells [Array<Tree::Element>]
       def row(cells)
         alone(Form.new(:table, "")) do
           @open << cells.map { it.text.gsub(/[[:space:]]+/, " ").strip }.reject(&:empty?).join(" | ")

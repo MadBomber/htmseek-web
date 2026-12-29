@@ -10,7 +10,7 @@ class WebReadingTest < ActiveSupport::TestCase
 
   setup do
     @client = Htmseek::Web::Source.instance_method(:client)
-    replace_client { Htmseek::Web::Client.new(pause: 0, look_up: FakeWebsite::PUBLIC) }
+    replace_client { Htmseek::Http::Client.new(pause: 0, spelling: Htmseek::Web::Address.method(:tidy)) }
     nothing_else
     serve("/a", html("Ferns", "Ferns like shade."))
     serve("/b", html("Slugs", "Slugs eat hostas."))
@@ -18,7 +18,7 @@ class WebReadingTest < ActiveSupport::TestCase
 
   teardown { replace_client(@client) }
 
-  # The one that asks the network, by one that does not wait and looks up no name
+  # The one that asks the network, by one that does not wait
   def replace_client(method = nil, &block)
     Htmseek::Web::Source.remove_method(:client)
     Htmseek::Web::Source.define_method(:client, method || block)
@@ -72,7 +72,38 @@ class WebReadingTest < ActiveSupport::TestCase
     assert_equal [ 3, 0, 0, 0 ], read(source)
     serve("/a", status: 302, headers: { "Location" => "https://login.example.net/" })
 
-    assert_equal [ 0, 0, 0, 0 ], read(source)
+    assert_equal [ 0, 0, 0 ], read(source).first(3)
     assert_equal [ HOME, "#{HOME}a", "#{HOME}b" ], keys(source)
+    assert_equal [ [ "#{HOME}a", "doubt" ] ], source.refusals_dataset.select_map(%i[key what])
+  end
+
+  def refusals(source) = source.refusals_dataset.order(:key).select_map(%i[key what reason])
+
+  # With step 6.2 A the core remembers what brought no document: it is "not taken", with its reason, on the source's page
+  test "pages that give nothing are not taken, which is no failure, and their reasons tell no secret" do
+    serve("/", html("Home", "A garden.", links: %w[/a /thin?token=s3cret /list /b]))
+    serve("/thin?token=s3cret", html("Thin", "Soon."))
+    serve("/list", "<main><a href='/a'>All about ferns and where they grow</a></main>")
+    source = attach(least_letters: 12)
+
+    assert_equal [ 2, 0, 0, 0 ], read(source)
+    reading = source.last_reading
+
+    assert_equal [ 3, nil ], [ reading.skipped, reading.error ]
+    assert_equal [ [ HOME, "skip" ], [ "#{HOME}list", "skip" ], [ "#{HOME}thin?token=s3cret", "skip" ] ], refusals(source).map { it.first(2) }
+    refusals(source).each { |_, _, reason| assert_match(/hardly any words|only leads to other pages/, reason) && refute_match(/s3cret/, reason) }
+    assert_equal [ 0, 0, 0, 0 ], read(source), "and they are not asked about again while they are as they were"
+  end
+
+  test "a page that was read and is thin now keeps its text, and one that asks not to be indexed counts as deleted" do
+    serve("/", html("Home", "A garden with ferns.", links: %w[/a /b]))
+    source = attach(least_letters: 12, when_deleted: "forget")
+
+    assert_equal [ 3, 0, 0, 0 ], read(source)
+    serve("/a", html("Ferns", "Soon."))
+    serve("/b", html("Slugs", "Slugs eat hostas.", head: %(<meta name="robots" content="noindex">)))
+
+    assert_equal [ 0, 0, 1, 0 ], read(source)
+    assert_equal [ HOME, "#{HOME}a" ], keys(source)
   end
 end

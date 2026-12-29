@@ -8,13 +8,16 @@ module Htmseek
       # @param site [Site]
       # @param depth [Integer] links away from the start
       # @param least [Integer] letters that a page must have
-      def initialize(site, depth:, least:)
+      # @param seconds [Numeric] then no further page is asked for, and the listing is not complete
+      def initialize(site, depth:, least:, seconds: Float::INFINITY)
         @site  = site
+        @until = Http::Pace.now + seconds
         @trail = Trail.new(site.start, depth)
         @finds = Finds.new(least)
+        @known = Hash.new { |known, address| known[address] = site.page?(address) } # the same links are on every page
       end
 
-      # @return [Hash{String => StandardError}] pages that could not be read, and why
+      # @return [Hash{String => StandardError}] pages that brought no document, and why
       def failures = @finds.failures
 
       # @param most [Integer] pages to ask for
@@ -26,6 +29,7 @@ module Htmseek
           break unless address
 
           visit(address, distance)
+          break @trail.break_off if Http::Pace.now >= @until
         end
         @finds.listing(@trail.walked?)
       end
@@ -36,25 +40,33 @@ module Htmseek
       def visit(address, distance)
         page = @site.page(address)
         arrive(address, page)
-        @trail.add(readable([ page.other ].compact), distance)
-        @trail.add(readable(page.links), distance + 1)
+        @trail.add(readable(address, [ page.other ].compact), distance)
+        @trail.add(readable(address, page.links), distance + 1)
+        @trail.break_off if page.more_links?
       rescue Unavailable
         raise
       rescue StandardError => e
         raise Unavailable, e.message if address == @site.start
 
-        @finds.miss(address, e)
+        miss(address, e)
+      end
+
+      # A page that did not come may be the only one that leads to others
+      def miss(address, error)
+        @finds.miss(address, error)
+        @trail.break_off unless error.is_a?(Skip) || error.is_a?(Gone)
       end
 
       # @param address [String] what was asked for. The page may have come from another one
       def arrive(address, page)
         found = page.address
-        @finds.miss(address, Unsure.new("#{address} leads to #{found} for now")) unless page.lasting?
+        miss(address, Http::Elsewhere.new("#{Http::Address.shown(address)} leads to #{Http::Address.shown(found)} for now")) unless page.lasting?
         @finds.keep(page) if found == address || !@trail.seen?(found)
         @trail.see(found)
       end
 
-      def readable(addresses) = addresses.select { @site.page?(it) }
+      # @param address [String] of the page that these are on
+      def readable(address, links) = InTime.call(address) { links.select { @known[it] } }
     end
   end
 end

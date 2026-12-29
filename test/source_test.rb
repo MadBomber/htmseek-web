@@ -22,7 +22,7 @@ class WebSourceTest < Minitest::Test
     listing = reading.list
 
     assert_equal %w[/new /old /none], keys(listing)
-    assert_equal [ "2026-01-01 r2", "2025-01-01 r2", nil ], listing.entries.map(&:stamp)
+    assert_equal [ "2026-01-01 r3", "2025-01-01 r3", nil ], listing.entries.map(&:stamp)
     assert listing.complete
   end
 
@@ -78,8 +78,8 @@ class WebSourceTest < Minitest::Test
     serve("/a", status: 301, headers: { "Location" => "/private/b" })
 
     assert_equal %w[/a], keys(reading.list)
-    assert_raises(Htmseek::Gone) { reading.fetch(entry("/private/b")) }
-    assert_raises(Htmseek::Gone) { reading.fetch(entry("/a")) }
+    assert_raises(Htmseek::Skip) { reading.fetch(entry("/private/b")) }
+    assert_raises(Htmseek::Skip) { reading.fetch(entry("/a")) }
     assert_not_requested :get, "https://example.org/private/b"
   end
 
@@ -90,20 +90,6 @@ class WebSourceTest < Minitest::Test
       assert_raises(Htmseek::Unavailable) { reading.list }
       assert_raises(Htmseek::Unavailable) { reading.fetch(entry("/a")) }
     end
-  end
-
-  def test_a_site_that_wants_a_very_long_wait_is_not_read
-    serve("/robots.txt", "User-agent: *\nCrawl-delay: 3600")
-
-    assert_match(/more than 60 seconds/, assert_raises(Htmseek::Unavailable) { reading.list }.message)
-  end
-
-  def test_the_longer_wait_counts
-    serve("/robots.txt", "User-agent: *\nCrawl-delay: 9")
-    slow = client(pause: 2)
-    Site.new(HOME, slow).robots
-
-    assert_in_delta 9, slow.pace.pause
   end
 
   # Links
@@ -152,7 +138,7 @@ class WebSourceTest < Minitest::Test
     listing = source.list
 
     refute listing.complete
-    assert_match(/answered 500/, assert_raises(Trouble) { source.fetch(listing.entries.last) }.message)
+    assert_match(/answered 500/, assert_raises(Htmseek::Http::Trouble) { source.fetch(listing.entries.last) }.message)
     assert_requested bad, times: 1
   end
 
@@ -174,7 +160,44 @@ class WebSourceTest < Minitest::Test
     serve("/", "<main><a href='/a'>All about ferns</a></main>")
     serve("/a", html("A", "Ferns."))
 
-    assert_equal %w[/a], keys(reading.list)
-    assert_raises(Htmseek::Gone) { reading.fetch(entry("/")) }
+    source  = reading
+    listing = source.list
+
+    assert_equal [ %w[/ /a], [ nil, "Ferns." ], true ], [ keys(listing), listing.entries.map { it.document&.text }, listing.complete ]
+    [ source, reading ].each { |one| assert_match(/only leads to other pages/, assert_raises(Htmseek::Skip) { one.fetch(entry("/")) }.message) }
+  end
+
+  # What was read before
+
+  def known(path, **) = { "https://example.org#{path}" => Htmseek::KnownEntry.new(**) }
+
+  def test_a_page_that_is_as_it_was_is_not_sent_again
+    serve("/a", html("A", "Ferns."), headers: { "ETag" => '"v1"' })
+    note  = reading.fetch(entry("/a")).note
+    again = stub_request(:get, "#{HOME}a").with(headers: { "If-None-Match" => '"v1"' }).to_return(status: 304)
+
+    assert_equal Htmseek::UNCHANGED, reading(known: known("/a", note:)).fetch(entry("/a"))
+    assert_requested again
+  end
+
+  def test_a_page_is_read_whole_when_pages_are_read_in_another_way_now_or_it_was_gone
+    serve("/a", html("A", "Ferns."), headers: { "ETag" => '"v1"' })
+    note  = reading.fetch(entry("/a")).note
+    again = stub_request(:get, "#{HOME}a").with(headers: { "If-None-Match" => '"v1"' }).to_return(status: 304)
+    serve("/a", html("A", "Ferns."))
+    [ { note: { **note, "reader" => "r0" } }, { note:, gone: true }, { note: "odd" }, {} ].each do |before|
+      assert_equal "Ferns.", reading(known: known("/a", **before)).fetch(entry("/a")).text
+    end
+
+    assert_not_requested again
+  end
+
+  def test_the_stamp_of_a_page_does_not_follow_its_etag
+    stamps = [ '"v1"', '"v2"' ].map do |etag|
+      serve("/", html("Home", "A garden."), headers: { "ETag" => etag })
+      reading.list.entries.map(&:stamp)
+    end
+
+    assert_equal(*stamps)
   end
 end

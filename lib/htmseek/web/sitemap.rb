@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "nokogiri"
 require "stringio"
 require "zlib"
 
@@ -12,9 +11,6 @@ module Htmseek
       MOST    = 50         # sitemaps
       LARGEST = 10_000_000 # bytes, unpacked. Of a larger one the first part is read
       ALL     = 50_000_000 # bytes of all sitemaps together, then no more are asked for
-
-      # Part of each stamp. Raise it when pages are read in another way, so that all are read again
-      READER = "r2"
 
       # `pages` is address => the text of its lastmod, or nil. `complete` is false
       # when a sitemap could not be read, or not to its end
@@ -43,7 +39,7 @@ module Htmseek
       end
 
       # @return [Found, nil] nil when there is no sitemap that names a page
-      # @raise [Trouble] when one cannot be asked for just now
+      # @raise [Http::Trouble] when one cannot be asked for just now
       def read
         [ @site.robots.sitemaps, [ USUAL ] ].each do |named|
           @complete = true # names in robots.txt that lead nowhere do not count, if the usual one is there
@@ -70,9 +66,19 @@ module Htmseek
 
       # @return [Array<String>] the sitemaps that this one names
       def take(address)
-        xml = parse(bytes_of(address))
-        entries(xml, "url").each { |page, changed| @pages[page] ||= changed if @site.page?(page) }
-        entries(xml, "sitemap").map(&:first)
+        bytes = bytes_of(address)
+        InTime.call(address) { note(SitemapFile.new(bytes)) }
+      rescue Http::Refused # it takes too long
+        @complete = false
+        []
+      end
+
+      # @param file [SitemapFile]
+      # @return [Array<String>] the sitemaps that it names
+      def note(file)
+        file.entries("url").each { |page, changed| @pages[page] ||= changed if @site.page?(page) }
+        @complete = false unless file.whole?
+        file.entries("sitemap").map(&:first)
       end
 
       # @return [String] nothing when it cannot be read
@@ -82,28 +88,11 @@ module Htmseek
         bytes = unpack(bytes.to_s)
         size  = @asked[address] = bytes.bytesize
         @complete = false unless size.between?(1, LARGEST - 1)
-        size < LARGEST ? bytes : Letters.up_to_last(bytes, %r{</(?:\w+:)?(?:url|sitemap)>}n)
+        size < LARGEST ? bytes : Http::Letters.up_to_last(bytes, %r{</(?:\w+:)?(?:url|sitemap)>}n)
       rescue Zlib::Error
         @complete = false
         ""
       end
-
-      # @return [Nokogiri::XML::Document] as far as it can be read
-      def parse(bytes)
-        Nokogiri::XML(bytes) { it.recover.nonet }.tap { |xml| @complete = false if xml.errors.any?(&:fatal?) }
-      end
-
-      # @param name [String] "url" or "sitemap"
-      # @return [Array<Array(String, String)>] addresses with their lastmod or nil
-      def entries(xml, name)
-        xml.xpath("/*/*[local-name()='#{name}']").filter_map do |node|
-          address = Address.tidy(part(node, "loc"))
-          [ address, part(node, "lastmod") ] if address
-        end
-      end
-
-      # @return [String, nil] what a part of an entry says
-      def part(node, name) = node.at_xpath("*[local-name()='#{name}'][normalize-space()]")&.text&.strip
 
       # @return [String]
       def unpack(bytes)

@@ -7,13 +7,8 @@ module Htmseek
   module Web
     # Who wrote a page, and when, as the page itself says it
     module Byline
-      DATES = [ "meta[property='article:published_time']", "meta[itemprop=datePublished]", "[itemprop=datePublished]",
-                "meta[name=date]", "meta[name='dc.date']", "meta[name='DC.date']", "meta[name=pubdate]",
-                "article time[datetime]", "main time[datetime]" ].freeze
-
-      NAMES = [ "meta[name=author]", "meta[name='dc.creator']", "meta[name='DC.creator']", "meta[property='article:author']",
-                "[itemprop=author] [itemprop=name]", "[itemprop=author]", "article [rel=author]", "main [rel=author]",
-                ".byline .author", ".post-author", ".byline" ].freeze
+      # Authors of one page. A list of all members of a society is none
+      MOST = 500
 
       # A date in an address, such as /2026/03/04/
       DATED = %r{/((?:19|20)\d\d)[/-](\d\d)[/-](\d\d)(?:[/-]|\z)}
@@ -23,13 +18,16 @@ module Htmseek
 
       LONGEST_NAME = 80
 
+      # Letters of a text that may be a name or a date, with all that is around it
+      SHORT = 1_000
+
       module_function
 
-      # @param page [Nokogiri::HTML5::Document]
+      # @param page [Tree]
       # @param address [String]
       # @return [Date, nil]
       def date(page, address)
-        told = works(page).map { it["datePublished"] } + DATES.map { value(page.at(it)) }
+        told = works(page).map { it["datePublished"] } + Places::DATES.map { value(Places.found(page, *it).first) }
         told.lazy.filter_map { day(it) }.first || day(address[DATED] && $~.captures.join("-")) || written(page)
       end
 
@@ -38,7 +36,7 @@ module Htmseek
       def written(page)
         return unless article?(page)
 
-        told = page.css("body *").select { it.element_children.empty? }.filter_map { it.text.gsub(/[[:space:]]+/, " ").strip[WRITTEN, 1] }
+        told = page.elements.select { it.count.length < SHORT && it.elements.empty? }.filter_map { it.text.gsub(/[[:space:]]+/, " ").strip[WRITTEN, 1] }
         (first, most), (_, next_most) = told.tally.max_by(2, &:last)
         Date.parse(first) if first && most != next_most
       rescue Date::Error
@@ -46,17 +44,18 @@ module Htmseek
       end
 
       # @return [Boolean] whether somebody wrote it at one time. A first page has dates too, but of other pages
-      def article?(page) = names(page).any? || !page.at("meta[property='og:type'][content=article]").nil?
+      def article?(page) = names(page).any? || page.named("meta").any? { it["property"] == "og:type" && it["content"] == "article" }
 
       # @return [Array<String>] names, each once
       def names(page)
         told = works(page).lazy.map { authors(it["author"]) }.find(&:any?)
-        told || NAMES.lazy.map { |css| page.css(css).filter_map { name(value(it)) }.uniq }.find(&:any?) || []
+        names = told || Places::NAMES.lazy.map { |place| Places.found(page, *place).filter_map { name(value(it)) }.uniq }.find(&:any?) || []
+        names.first(MOST)
       end
 
       # @return [Array<Hash>] what schema.org data says of the page
       def works(page)
-        page.css("script[type='application/ld+json']").flat_map { flat(data(it.text)) }
+        page.named("script").select { it["type"] == "application/ld+json" }.flat_map { flat(data(it.text)) }
             .select { Array(it["@type"]).any? { |type| type.to_s.match?(/Article|Posting|Report|WebPage/) } }
             .sort_by.with_index { |work, at| [ Array(work["@type"]).include?("WebPage") ? 1 : 0, at ] }
       end
@@ -90,7 +89,7 @@ module Htmseek
         plain unless plain.empty? || plain.length > LONGEST_NAME || plain.match?(%r{\Ahttps?://|\A@?\d+\z})
       end
 
-      def value(node) = node && (node["content"] || node["datetime"] || node.text)
+      def value(element) = element && (element["content"] || element["datetime"] || (element.text if element.count.length < SHORT))
 
       # @return [Date, nil]
       def day(text)
