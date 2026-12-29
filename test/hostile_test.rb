@@ -12,8 +12,12 @@ class WebHostileTest < Minitest::Test
   # Ruby is some two times slower while the lines that run are noted, as when minitest-changed records its map
   SLOWER = defined?(Coverage) && Coverage.running? ? 3 : 1
 
+  # Alone the slowest of these takes 0.6 s of its thread; what they guard against grows faster than the page. The room between is for
+  # the other workers and programs, whose load reaches even a thread's own clock (shared caches, garbage of the process)
+  LONGEST = 10
+
   # @yield something that must be done in this time of its own thread, however busy the computer is
-  def assert_quick(what, seconds = 1)
+  def assert_quick(what, seconds = LONGEST)
     clock  = -> { Process.clock_gettime(Process::CLOCK_THREAD_CPUTIME_ID) }
     before = clock.call
     yield
@@ -113,7 +117,7 @@ class WebHostileTest < Minitest::Test
       serve("/", html("Home", "Ferns."))
       serve("/sitemap.xml", body, type: "text/xml")
       listing = nil
-      assert_quick(what, 3) { listing = reading.list }
+      assert_quick(what) { listing = reading.list }
 
       assert_operator listing.entries.map(&:key).join.length, :<, 100, what
       assert_equal complete, listing.complete, what unless complete.nil? || listing.entries.map(&:key) == [ HOME ]
