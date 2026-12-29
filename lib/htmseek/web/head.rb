@@ -7,6 +7,12 @@ module Htmseek
       # Between the title of a page and the name of its site
       BETWEEN = / [|\u2013\u2014\u00b7\u00bb-] /
 
+      # Letters read of what a page or its server asks of robots
+      LONGEST = 10_000
+
+      # Words for robots that come with a value after a colon; any other word before a colon is the name of a robot
+      VALUED = %w[max-snippet max-image-preview max-video-preview unavailable_after].freeze
+
       # @param text [String]
       # @return [String] on one line
       def self.squeeze(text) = text.gsub(/[[:space:]]+/, " ").strip
@@ -32,10 +38,36 @@ module Htmseek
         own unless own == address
       end
 
+      # Whole words count, as the page gives up for "noindex" what was read of it before:
+      # "max-image-preview:none" asks for nothing, and "otherbot: noindex" not us
+      #
       # @param word [String] "noindex" or "nofollow"
       def asks?(word)
-        robots = @page.named("meta").select { it["name"].to_s.casecmp?("robots") }.map { it["content"] }
-        [ @reply.headers["x-robots-tag"], *robots ].join(",").downcase.match?(/\b(?:#{word}|none)\b/)
+        robots = @page.named("meta").select { it["name"].to_s.casecmp?("robots") }.flat_map { Head.words(it["content"]) }
+        told   = Head.told(@reply.headers["x-robots-tag"], Http.agent[%r{\A[^\s/]*}])
+        (robots + told).intersect?([ word, "none" ])
+      end
+
+      # @param content [String, nil] of a meta tag for robots
+      # @return [Array<String>] what it asks of every robot; a word with a value, or for one robot, is left out
+      def self.words(content) = content.to_s[0, LONGEST].downcase.split(",").map(&:strip).reject { it.include?(":") }
+
+      # A header may speak to one robot by its name, and that holds until it names another.
+      # Several headers come as one, so what follows a name in a later one counts as that robot's too
+      #
+      # @param header [String, nil] X-Robots-Tag
+      # @param name [String] ours
+      # @return [Array<String>] what it asks of us, or of every robot
+      def self.told(header, name)
+        ours = true
+        header.to_s[0, LONGEST].downcase.split(",").filter_map do |part|
+          robot, colon, word = part.partition(":").map(&:strip)
+          next (robot if ours) if colon.empty?
+          next if VALUED.include?(robot)
+
+          ours = robot == name.downcase
+          word if ours
+        end
       end
 
       private

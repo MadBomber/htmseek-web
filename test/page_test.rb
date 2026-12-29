@@ -90,6 +90,22 @@ class WebPageTest < Minitest::Test
     assert_raises(Htmseek::Skip) { document("<p>Text.</p>", headers: { "x-robots-tag" => "none" }) }
   end
 
+  # A page that asks not to be indexed gives up what was read of it, so nothing else may be taken for that
+  def test_only_whole_words_for_us_ask_not_to_index_or_follow
+    asks = ->(content: nil, header: nil) do
+      read = page("#{%(<meta name="robots" content="#{content}">) if content}<p>Text.</p><a href='/b'>B</a>", headers: { "content-type" => "text/html", "x-robots-tag" => header }.compact)
+      [ (read.document && false rescue true), read.links.empty? ]
+    end
+
+    [ { content: "max-image-preview:none" }, { content: "max-snippet:-1, max-image-preview: none ,index" }, { content: "nonet, noindexing" }, { content: "otherbot: noindex" },
+      { header: "otherbot: noindex, nofollow" }, { header: "max-image-preview:none" }, { header: "unavailable_after: 25 Jun 2030 15:00:00 PST" },
+      { header: "otherbot: none, googlebot: noindex" } ].each { assert_equal [ false, false ], asks.call(**it), it.inspect }
+    [ { content: " NoIndex , NOFOLLOW" }, { content: "none" }, { content: "max-snippet:5,none" }, { header: "noindex, nofollow" }, { header: "NONE" },
+      { header: "web-page-reader: none" }, { header: "otherbot: index, Web-Page-Reader: noindex, nofollow" }, { header: "max-snippet: 5, none" },
+      { header: "noindex, nofollow, otherbot: index" } ].each { assert_equal [ true, true ], asks.call(**it), it.inspect }
+    assert_equal [ true, false ], asks.call(header: "noindex, otherbot: nofollow")
+  end
+
   def test_a_page_that_only_its_scripts_can_fill
     assert_raises(Thin) { document("<div id='app'></div><script>go()</script>") }
   end
