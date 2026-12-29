@@ -63,13 +63,17 @@ module Htmseek
 
       def content = @content ||= Content.of(@seen)
 
+      # A page that asks not to be indexed gives up what was read of it before. A thin one
+      # may say "back soon", so its earlier text stays
       def check(least)
-        error, reason = if head.asks?("noindex") then [ Skip, "asks not to be indexed" ]
-        elsif text.empty? then [ Thin, "has no text that can be read without running its scripts" ]
+        shown = Http::Address.shown(address)
+        raise Skip.new("#{shown} asks not to be indexed", keep: false) if head.asks?("noindex")
+
+        error, reason = if text.empty? then [ Thin, "has no text that can be read without running its scripts" ]
         elsif text.length < least then [ Thin, "has hardly any words" ]
         elsif Overview.of?(content) then [ Skip, "only leads to other pages" ]
         end
-        raise error, "#{Http::Address.shown(address)} #{reason}" if error
+        raise error, "#{shown} #{reason}" if error
       end
 
       # The heading of the text, if there is only one

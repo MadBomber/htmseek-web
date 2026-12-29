@@ -48,8 +48,10 @@ module Htmseek
 
       def least = setting("least_letters", 250)
 
+      # The core waits for a listing as long as the source's reading_minutes say, and stores nothing of a
+      # reading whose listing took longer. So the links are followed for half of that
       def crawl(most)
-        crawl = Crawl.new(site, depth: setting("depth", 3), least:)
+        crawl = Crawl.new(site, depth: setting("depth", 3), least:, seconds: setting("reading_minutes", 60) * 30)
         @failures = crawl.failures
         crawl.listing(most:)
       end

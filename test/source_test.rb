@@ -160,8 +160,11 @@ class WebSourceTest < Minitest::Test
     serve("/", "<main><a href='/a'>All about ferns</a></main>")
     serve("/a", html("A", "Ferns."))
 
-    assert_equal %w[/a], keys(reading.list)
-    assert_raises(Htmseek::Skip) { reading.fetch(entry("/")) }
+    source  = reading
+    listing = source.list
+
+    assert_equal [ %w[/ /a], [ nil, "Ferns." ], true ], [ keys(listing), listing.entries.map { it.document&.text }, listing.complete ]
+    [ source, reading ].each { |one| assert_match(/only leads to other pages/, assert_raises(Htmseek::Skip) { one.fetch(entry("/")) }.message) }
   end
 
   # What was read before

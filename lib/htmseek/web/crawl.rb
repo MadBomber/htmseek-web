@@ -8,14 +8,16 @@ module Htmseek
       # @param site [Site]
       # @param depth [Integer] links away from the start
       # @param least [Integer] letters that a page must have
-      def initialize(site, depth:, least:)
+      # @param seconds [Numeric] then no further page is asked for, and the listing is not complete
+      def initialize(site, depth:, least:, seconds: Float::INFINITY)
         @site  = site
+        @until = Http::Pace.now + seconds
         @trail = Trail.new(site.start, depth)
         @finds = Finds.new(least)
         @known = Hash.new { |known, address| known[address] = site.page?(address) } # the same links are on every page
       end
 
-      # @return [Hash{String => StandardError}] pages in doubt, and why
+      # @return [Hash{String => StandardError}] pages that brought no document, and why
       def failures = @finds.failures
 
       # @param most [Integer] pages to ask for
@@ -27,6 +29,7 @@ module Htmseek
           break unless address
 
           visit(address, distance)
+          break @trail.break_off if Http::Pace.now >= @until
         end
         @finds.listing(@trail.walked?)
       end

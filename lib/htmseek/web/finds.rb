@@ -4,10 +4,11 @@ require "digest"
 
 module Htmseek
   module Web
-    # What following the links of a site brought: pages, and those that are in doubt.
-    # Nothing counts as gone for being missing when it is in doubt whether it is
+    # What following the links of a site brought: pages, those that give nothing to keep, and
+    # those in doubt. A page that gives nothing is listed, and fetch says why: so it is "not
+    # taken", and what was read of it before stays. Nothing counts as gone for being in doubt
     class Finds
-      # @return [Hash{String => StandardError}] pages in doubt, and why
+      # @return [Hash{String => StandardError}] pages that brought no document, and why
       attr_reader :failures
 
       # @param least [Integer] letters that a page must have
@@ -24,11 +25,14 @@ module Htmseek
         document = page.document(least: @least)
         @named[address] = page.other
         @entries[address] = Entry.new(key: address, stamp: Digest::SHA256.hexdigest(document.to_h.except(:note).inspect), document:)
+      rescue Skip => e
+        skip(address, e)
       rescue StandardError => e
-        doubt(address, e) if e.is_a?(Thin) || !e.is_a?(Skip)
+        doubt(address, e)
       end
 
-      # A page that did not come. One that is gone may be one that was read before
+      # A page that did not come. One that is gone may be one that was read before. What is no
+      # page at all, such as a picture, is not listed
       # @param error [StandardError]
       def miss(address, error)
         case error
@@ -45,6 +49,12 @@ module Htmseek
       end
 
       private
+
+      # The stamp is another when the reason is, or the way pages are read
+      def skip(address, error)
+        @failures[address] = error
+        list(address, stamp: Digest::SHA256.hexdigest("#{READER} #{error.class} #{error.message}"))
+      end
 
       def doubt(address, error)
         @failures[address] = error
