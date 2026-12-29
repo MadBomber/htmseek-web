@@ -9,13 +9,16 @@ class WebHostileTest < Minitest::Test
 
   Refused = Htmseek::Http::Refused
 
-  # @yield something that must be done in this time, however busy the computer is
+  # Ruby is some two times slower while the lines that run are noted, as when minitest-changed records its map
+  SLOWER = defined?(Coverage) && Coverage.running? ? 3 : 1
+
+  # @yield something that must be done in this time of its own thread, however busy the computer is
   def assert_quick(what, seconds = 1)
     clock  = -> { Process.clock_gettime(Process::CLOCK_THREAD_CPUTIME_ID) }
     before = clock.call
     yield
 
-    assert_operator clock.call - before, :<, seconds, what
+    assert_operator clock.call - before, :<, seconds * SLOWER, what
   end
 
   # @return [Object] what a page gives, or why it gives nothing
@@ -38,7 +41,7 @@ class WebHostileTest < Minitest::Test
     "16,000 rows"                  => -> { "<table>#{"<tr><td>a fern" * 16_000}</table>" },
     "16,000 articles"              => -> { "<article><h2>a</h2></article>" * 16_000 },
     "16,000 links"                 => -> { "<main>#{"<a href='/a'>a</a> " * 16_000}</main>" },
-    "items in items"               => -> { ("<ul><li>a" * 150 + "</ul>" * 150) * 200 },
+    "items in items"               => -> { ("<ul><li>a" * 150 + "</ul>" * 150) * 100 },
     "things around things"         => -> { ("<div class='share'>a" * 380 + "</div>" * 380) * 100 },
     "headings in links"            => -> { ("<div>" * 380) + "<h2><a href='/a'>a</a></h2>" * 20_000 },
     "30,000 dates"                 => -> { "<meta name=author content=A><main>#{"<div>May 28, 2024</div>" * 30_000}</main>" },

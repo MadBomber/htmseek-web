@@ -29,7 +29,7 @@ module Htmseek
       def self.of(node, title:)
         text = new.write(node)
         head, rest = text.split("\n", 2)
-        head.to_s.match?(/\A#+ /) && head.partition(" ").last == title ? rest.to_s.lstrip : text
+        HEADINGS.each_value.any? { head == it + title } ? rest.to_s.lstrip : text
       end
 
       def initialize
