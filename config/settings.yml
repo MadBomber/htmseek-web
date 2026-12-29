@@ -17,7 +17,7 @@ keys:
     min: 1
     max: 5000
     per_source: true
-    help: Pages of the site that one reading looks at. It is less if waiting between them would take more than two hours. If the site has more, removed pages are not noticed, unless a link still leads to them.
+    help: Pages of the site that one reading looks at. It is less if waiting between them would take more than two hours, and where links are followed, if that takes more than half of the reading's minutes. If the site has more, removed pages are not noticed, unless a link still leads to them.
   depth:
     title: Links to follow from the start
     type: integer
