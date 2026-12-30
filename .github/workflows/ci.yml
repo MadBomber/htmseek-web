@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      htmseek_ref:
+        description: The branch, tag or commit of MadBomber/htmseek to test in
+        default: develop
+
+# HTMseek is an application and no gem: it is checked out beside this plugin, and the tests run in it,
+# with its gems. The Ruby is the application's.
+env:
+  RUBY_VERSION: "4.1.0"
+  HTMSEEK_REF: ${{ inputs.htmseek_ref || 'develop' }}
+  HTMSEEK_APP: ${{ github.workspace }}/htmseek
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready" --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      RAILS_ENV: test
+      HTMSEEK_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/htmseek_test
+    steps:
+      - name: Install packages
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libpq-dev libxml2-dev libxslt1-dev poppler-utils
+
+      - name: Check out the plugin
+        uses: actions/checkout@v7
+        with:
+          path: htmseek-web
+
+      - name: Check out HTMseek
+        uses: actions/checkout@v7
+        with:
+          repository: MadBomber/htmseek
+          ref: ${{ env.HTMSEEK_REF }}
+          path: htmseek
+
+      - name: Set up Ruby, with the application's gems
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
+          bundler-cache: true
+          working-directory: htmseek
+
+      - name: Lint in the application's style
+        working-directory: htmseek-web
+        run: rake rubocop
+
+      - name: Run the plugin's own tests
+        working-directory: htmseek-web
+        run: rake test
+
+      - name: Prepare the application's database
+        working-directory: htmseek
+        run: bin/rails db:test:prepare htmseek:database htmseek:fixture:load
+
+      - name: Run the application's tests with this plugin as its only real one
+        working-directory: htmseek-web
+        run: rake test:set

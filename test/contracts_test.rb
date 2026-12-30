@@ -64,5 +64,5 @@ end
 class WebSettingsContractTest < Minitest::Test
   include Htmseek::Contracts::Settings
 
-  def settings_file = Pathname(__dir__).join("../../../plugins/web/config/settings.yml")
+  def settings_file = Pathname(__dir__).join("../config/settings.yml")
 end

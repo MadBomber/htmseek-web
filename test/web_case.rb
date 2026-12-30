@@ -3,8 +3,8 @@
 require "minitest/autorun"
 require "minitest/mock"
 require "webmock/minitest"
-require_relative "../../../lib/htmseek/contracts"
-require_relative "../../../plugins/web/lib/htmseek-web"
+require "htmseek/contracts" # of the application: its lib folder is where Ruby looks, see README.md
+require_relative "../lib/htmseek-web"
 require "htmseek/http/made_up"
 
 WebMock.disable_net_connect!

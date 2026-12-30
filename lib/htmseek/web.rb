@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "htmseek/http"
+require_relative "web/version"
 
 module Htmseek
   # The pages of a website: found by its sitemap, or else by following its links,

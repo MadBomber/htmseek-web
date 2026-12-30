@@ -1,0 +1,8 @@
+# The style of the application: `rake rubocop` runs the application's RuboCop with this file
+inherit_gem: { rubocop-rails-omakase: rubocop.yml }
+
+AllCops:
+  TargetRubyVersion: 4.0
+  Exclude:
+    - tmp/**/*
+    - pkg/**/*
