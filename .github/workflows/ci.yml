@@ -69,8 +69,11 @@ jobs:
 
       # Without the application's tests in a browser: its Graph tab needs WebGL, which the runner's Chrome
       # cannot give, and they test nothing of this plugin. They are counted as skipped.
+      # In one process: with several, one test of the application starts it anew from a worker, which then
+      # expects the worker's database behind HTMSEEK_DATABASE_URL.
       - name: Run the application's tests with this plugin as its only real one
         working-directory: htmseek-web
         env:
           HTMSEEK_BROWSER_TESTS: "no"
+          HTMSEEK_TEST_WORKERS: "1"
         run: rake test:set
