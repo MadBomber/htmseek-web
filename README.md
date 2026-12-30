@@ -82,7 +82,7 @@ bundle exec ruby -Ilib ../htmseek-web/test/address_test.rb
 
 No test asks the network: WebMock answers for `example.org`.
 
-CI checks HTMseek out at `develop` beside this repository and runs the three tasks.
+CI checks HTMseek out at `develop` beside this repository and runs the three tasks, the second without HTMseek's tests in a browser (`HTMSEEK_BROWSER_TESTS=no`): its Graph tab needs WebGL, which the runner does not have.
 
 ## Licence
 
