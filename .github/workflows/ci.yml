@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [ main ]
+  # Once a week, so that a change of HTMseek's develop that breaks this plugin is noticed without a push here
+  schedule:
+    - cron: "23 5 * * 1"
   workflow_dispatch:
     inputs:
       htmseek_ref:

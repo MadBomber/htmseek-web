@@ -28,7 +28,7 @@ and there is nothing else to do: **Plugins** in HTMseek lists *Websites*, and **
 
 The gem is not released on rubygems.org. Bundler fetches it from this repository.
 
-To run HTMseek without it, name the plugins you do want in `HTMSEEK_PLUGINS`. HTMseek's manual says how, under *Managing > Plugins*.
+To run HTMseek without it, say so: `HTMSEEK_PLUGINS=plugins:-web`. The word `plugins` stands for all that comes with HTMseek. Its manual has the rest, under *Managing > Plugins*.
 
 ## Settings
 
@@ -53,7 +53,7 @@ cd htmseek
 HTMSEEK_PLUGINS=plugins:../htmseek-web bin/dev
 ```
 
-`HTMSEEK_PLUGINS` lists everything that is loaded, so add the other plugins you want, each by the name of its gem: `plugins:htmseek-files:../htmseek-web`.
+`plugins` stands for all that comes with HTMseek, its folder `plugins/` and the plugin gems of its bundle. A plugin in a folder is taken before the gem of the same name, so this is HTMseek as it is, with the websites from your folder.
 
 ### Tests
 
@@ -82,7 +82,13 @@ bundle exec ruby -Ilib ../htmseek-web/test/address_test.rb
 
 No test asks the network: WebMock answers for `example.org`.
 
-CI checks HTMseek out at `develop` beside this repository and runs the three tasks, the second without HTMseek's tests in a browser (`HTMSEEK_BROWSER_TESTS=no`): its Graph tab needs WebGL, which the runner does not have.
+CI checks HTMseek out at `develop` beside this repository and runs the three tasks, the second without HTMseek's tests in a browser (`HTMSEEK_BROWSER_TESTS=no`): its Graph tab needs WebGL, which the runner does not have. It runs for every pull request and every push to `main`, once a week, and when it is started by hand, then against any branch of HTMseek (`htmseek_ref`).
+
+## Changing it
+
+HTMseek's `Gemfile.lock` names one revision of this gem; `main` may be ahead of it. A change that needs a change of HTMseek too is proved by starting CI by hand against HTMseek's branch, and is merged here first. HTMseek's manual says how, under *Writing plugins > A plugin as a gem*.
+
+Raise `Htmseek::Web::VERSION` when a change lets the plugin read pages that it refused before: only another version number makes the sources ask for those again, one request for each. A new revision with the same number does not.
 
 ## Licence
 
