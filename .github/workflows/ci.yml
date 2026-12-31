@@ -13,12 +13,11 @@ on:
         description: The branch, tag or commit of MadBomber/htmseek to test in
         default: develop
 
-# HTMseek is an application and no gem: it is checked out beside this plugin, and the tests run in it,
-# with its gems. The Ruby is the application's.
+# HTMseek is an application and no gem: it is checked out beside this plugin, and the tests are its own
+# tasks, run in its folder with its gems and this plugin's folder named. The Ruby is the application's.
 env:
   RUBY_VERSION: "4.1.0"
   HTMSEEK_REF: ${{ inputs.htmseek_ref || 'develop' }}
-  HTMSEEK_APP: ${{ github.workspace }}/htmseek
 
 jobs:
   test:
@@ -59,12 +58,12 @@ jobs:
           working-directory: htmseek
 
       - name: Lint in the application's style
-        working-directory: htmseek-web
-        run: rake rubocop
+        working-directory: htmseek
+        run: bin/rubocop --config ../htmseek-web/.rubocop.yml ../htmseek-web
 
       - name: Run the plugin's own tests
-        working-directory: htmseek-web
-        run: rake test
+        working-directory: htmseek
+        run: bin/rails "htmseek:test:plugin[../htmseek-web]"
 
       - name: Prepare the application's database
         working-directory: htmseek
@@ -75,8 +74,8 @@ jobs:
       # In one process: with several, one test of the application starts it anew from a worker, which then
       # expects the worker's database behind HTMSEEK_DATABASE_URL.
       - name: Run the application's tests with this plugin as its only real one
-        working-directory: htmseek-web
+        working-directory: htmseek
         env:
           HTMSEEK_BROWSER_TESTS: "no"
           HTMSEEK_TEST_WORKERS: "1"
-        run: rake test:set
+        run: bin/rails "htmseek:test:source[web,../htmseek-web]"

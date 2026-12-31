@@ -2,12 +2,60 @@
 # htmseek-web — websites as a source for HTMseek.
 #
 # The shared component tasks (quality gates, gem lifecycle, git, docs) come
-# from the project's repo_dev.loki, one directory up. HTMseek is an
-# application and no gem, so this plugin's tests and RuboCop run inside a
-# checkout of it, through the Rakefile: HTMSEEK_APP names the folder,
-# ../htmseek unless it is set.
+# from the project's repo_dev.loki, one directory up: this file belongs to
+# the owner's workspace and is of no use without it. HTMseek is an
+# application and no gem, so this plugin's tests and RuboCop are the
+# application's own tasks, run in a checkout of it with this folder named:
+# HTMSEEK_APP names the checkout, ../htmseek unless it is set.
+#
+#   asgard test_check
+#   asgard set_check
+#   asgard rubocop_check
+
+require "shellwords"
 
 import_up "repo_dev.loki"
+
+# Pure helpers behind the tasks: the command lines, and where the application is.
+module HtmseekPlugin
+  HERE = File.expand_path(ENV.fetch("RR", Dir.pwd))
+
+  # @param given [String, nil] the folder of the application, from +here+ when it is relative
+  # @return [String] the folder, from the root; ../htmseek when none is given
+  def self.folder(given = ENV["HTMSEEK_APP"], here: HERE) = File.expand_path(given.to_s.empty? ? "../htmseek" : given, here)
+
+  # @return [String, nil] what to say when +folder+ is no checkout of the application; nil when it is one
+  def self.missing(folder)
+    return if File.exist?(File.join(folder, "bin/rails"))
+
+    "There is no HTMseek in #{folder}. Name a checkout of https://github.com/MadBomber/htmseek with HTMSEEK_APP."
+  end
+
+  # Stops with what .missing says
+  def self.check!(folder = self.folder) = missing(folder)&.then { abort it }
+
+  # The application has to run with its own gems and not with this folder's. BUNDLE_GEMFILE comes from the
+  # workspace as a name (Gemfile, or Gemfile.local in its dev mode); the name alone is kept, so that it is
+  # the application's file of that name wherever the one given was.
+  #
+  # @return [String] the name of the application's Gemfile
+  def self.gemfile(given = ENV["BUNDLE_GEMFILE"]) = File.basename(given.to_s.empty? ? "Gemfile" : given)
+
+  # @param words [Array<String>] a command of the application
+  # @return [String] the command line that runs it in the application's folder, with its gems
+  def self.command(*words, app: folder, gemfile: self.gemfile)
+    "cd #{Shellwords.escape(app)} && BUNDLE_GEMFILE=#{Shellwords.escape(gemfile)} #{words.shelljoin}"
+  end
+
+  # @return [String] this plugin's own tests
+  def self.own(here: HERE, **) = command("bin/rails", "htmseek:test:plugin[#{here}]", **)
+
+  # @return [String] the application's tests with this plugin as its only real one, and this plugin's own
+  def self.set(here: HERE, **) = command("bin/rails", "htmseek:test:source[web,#{here}]", **)
+
+  # @return [String] the application's RuboCop on this folder, in the style of its .rubocop.yml
+  def self.rubocop(here: HERE, **) = command("bin/rubocop", "--config", File.join(here, ".rubocop.yml"), here, **)
+end
 
 class Tasks
   @@gem_name ||= "htmseek-web" # rubocop:disable Style/ClassVars -- asgard shares settings through class variables
@@ -15,23 +63,27 @@ class Tasks
 
   header "htmseek-web v#{gem_version} — websites as a source for HTMseek"
 
-  desc "test", "Run this plugin's own tests, in the application (HTMSEEK_APP)"
+  desc "test", "Run this plugin's own tests, in the application (HTMSEEK_APP). No database is needed"
   def test(*)
-    sh "rake test"
+    HtmseekPlugin.check!
+    sh HtmseekPlugin.own
   end
 
   desc "Run this plugin's own tests, in the application (quality gate)"
   def test_check
-    run_gate(:test, "Tests", "rake test", summary: /\d+ runs,/)
+    HtmseekPlugin.check!
+    run_gate(:test, "Tests", HtmseekPlugin.own, summary: /\d+ runs,/, env: project_ruby_env(HtmseekPlugin.folder))
   end
 
-  desc "Run the application's tests with this plugin as its only real one (needs the application's test database)"
+  desc "Run the application's tests with this plugin as its only real one, and this plugin's own (needs the application's test database)"
   def set_check
-    run_gate(:set, "Set", "rake test:set", summary: /^Set .*\d+ runs,.*/)
+    HtmseekPlugin.check!
+    run_gate(:set, "Set", HtmseekPlugin.set, summary: /^Set .*\d+ runs,.*/, env: project_ruby_env(HtmseekPlugin.folder))
   end
 
   desc "Run the application's RuboCop on this folder (quality gate)"
   def rubocop_check
-    run_gate(:rubocop, "RuboCop", "rake rubocop", summary: /files inspected/)
+    HtmseekPlugin.check!
+    run_gate(:rubocop, "RuboCop", HtmseekPlugin.rubocop, summary: /files inspected/, env: project_ruby_env(HtmseekPlugin.folder))
   end
 end

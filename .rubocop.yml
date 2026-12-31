@@ -1,4 +1,4 @@
-# The style of the application: `rake rubocop` runs the application's RuboCop with this file
+# The style of the application, whose RuboCop is run on this folder with this file
 inherit_gem: { rubocop-rails-omakase: rubocop.yml }
 
 AllCops:
