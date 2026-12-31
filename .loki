@@ -76,6 +76,8 @@ class Tasks
   end
 
   desc "Run the application's tests with this plugin as its only real one, and this plugin's own (needs the application's test database)"
+  # After this plugin's own tests and not beside them: `quality` starts every gate at once, and both run in the one application
+  depends_on :test_check
   def set_check
     HtmseekPlugin.check!
     run_gate(:set, "Set", HtmseekPlugin.set, summary: /^Set .*\d+ runs,.*/, env: project_ruby_env(HtmseekPlugin.folder))
@@ -85,5 +87,36 @@ class Tasks
   def rubocop_check
     HtmseekPlugin.check!
     run_gate(:rubocop, "RuboCop", HtmseekPlugin.rubocop, summary: /files inspected/, env: project_ruby_env(HtmseekPlugin.folder))
+  end
+
+  # The owner's decision of 2026-12-29 for HTMseek, of which this plugin was a folder then: the three
+  # structural gates hold nothing up. To have one back, take its task out of here: the shared task of
+  # repo_dev.loki runs again.
+  NOT_HELD = "not held in HTMseek (the owner's decision of 2026-12-29); the tests decide."
+
+  desc "Reek is skipped in HTMseek"
+  def reek_check = skip_gate(:reek, "Reek Smells", NOT_HELD)
+
+  desc "Flay is skipped in HTMseek"
+  def flay_check = skip_gate(:flay, "Flay Duplication", NOT_HELD)
+
+  desc "Flog is skipped in HTMseek"
+  def flog_check = skip_gate(:flog, "Flog Complexity", NOT_HELD)
+
+  # Three gates that cannot apply to a plugin, each with its reason, so that none looks forgotten
+
+  desc "The gems that this plugin runs with are the application's, and are audited there"
+  def bundler_audit_check
+    skip_gate(:bundler_audit, "Bundler Audit", "a plugin has no bundle of its own: it runs with the application's gems, and the same gate there audits the application's Gemfile.lock.")
+  end
+
+  desc "A plugin has no Archspec.rb: its names test holds its one boundary"
+  def archspec_check
+    skip_gate(:archspec, "ArchSpec", "a plugin's one boundary is the application's public names, and its own names test (Htmseek::Contracts::Names) holds it.")
+  end
+
+  desc "Fasterer is not among the application's gems, with which this plugin's code runs"
+  def fasterer_check
+    skip_gate(:fasterer, "Fasterer", "not among the application's gems, and a plugin has no bundle of its own.")
   end
 end

@@ -1,0 +1,4 @@
+# typos configuration: https://github.com/crate-ci/typos
+[default.extend-words]
+# Ordinal suffix ("2nd") in the dates of a byline, lib/htmseek/web/byline.rb
+nd = "nd"
