@@ -137,11 +137,11 @@ A page is never longer than 5 million bytes, and a page that takes more than 10 
 
 ## When a page is not taken
 
-A page that the site lists and that gives no document is no failure of the reading. The result of the reading counts it as *not taken*, and the page of the source lists it under **… documents not taken**, with the reason. The reason begins with one of five words:
+A page that the site lists and that gives no document is no failure of the reading. The result of the reading counts it: *… not taken* for a page with nothing to keep, and *… could not be read*, with the reason of one of them, for a page that failed. The page of the source lists each under **… documents not taken**, with the reason. The reason begins with one of five words:
 
 | Begins with | Reasons this plugin gives | What happens |
 |---|---|---|
-| **Nothing to keep** | "… has no text that can be read without running its scripts"; "… has hardly any words"; "… only leads to other pages"; "… is of the type …" | If the page was read before, its earlier text stays. It is asked for again when it changes, and after 30 days at the latest |
+| **Nothing to keep** | "… has no text that can be read without running its scripts"; "… has hardly any words"; "… only leads to other pages"; "… is of the type …" | If the page was read before, its earlier text stays. It is asked for again when its date in the sitemap changes, and after 30 days at the latest. A page that the sitemap gives no date for is asked for again after an hour, then after two, four and so on, up to 30 days |
 | **Nothing there any more** | "… asks not to be indexed" | A page that was read before counts as deleted at the source: what happens then is your choice for **When deleted** |
 | **Not there** | "… is not there" | The site answered 404 or 410. A page that was read before counts as deleted in the same way |
 | **Could not be read** | "… answered 403"; "… is too large"; "… takes more than 10 seconds to read"; "… cannot be read as a page: it has more than 200000 parts"; "… is not below …. If that is the site you mean, attach that address"; "… leads to another server, …" | By the sitemap. It is tried again later, after an hour at first and then ever more rarely, up to a day |
