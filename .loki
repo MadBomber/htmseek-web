@@ -11,6 +11,7 @@
 #   asgard test_check
 #   asgard set_check
 #   asgard rubocop_check
+#   asgard package_check
 
 require "shellwords"
 
@@ -55,6 +56,24 @@ module HtmseekPlugin
 
   # @return [String] the application's RuboCop on this folder, in the style of its .rubocop.yml
   def self.rubocop(here: HERE, **) = command("bin/rubocop", "--config", File.join(here, ".rubocop.yml"), here, **)
+
+  # The gemspec takes its files from the disk, so that a folder without git is a plugin too. A file that lies
+  # in a packaged folder and is not in git would go into the gem unseen: what a Mac or an editor leaves there.
+  #
+  # @param packaged [Array<String>] the files of the gemspec
+  # @param tracked [Array<String>] the files that git has
+  # @return [Array<String>] those that would be packaged and are not tracked
+  def self.stray(packaged, tracked) = (packaged - tracked).sort
+
+  # @return [Array<String>] the files that the gemspec in +here+ names
+  def self.packaged(here = HERE) = Dir.chdir(here) { Gem::Specification.load(Dir.glob("*.gemspec").first).files }
+
+  # @return [Array<String>, nil] the files that git has in +here+; nil where there is no git
+  def self.tracked(here = HERE)
+    return unless File.exist?(File.join(here, ".git"))
+
+    Dir.chdir(here) { `git ls-files -z`.split("\0") }
+  end
 end
 
 class Tasks
@@ -87,6 +106,16 @@ class Tasks
   def rubocop_check
     HtmseekPlugin.check!
     run_gate(:rubocop, "RuboCop", HtmseekPlugin.rubocop, summary: /files inspected/, env: project_ruby_env(HtmseekPlugin.folder))
+  end
+
+  desc "Refuse a package that would hold a file which git does not track (build runs this first, with the other gates)"
+  def package_check
+    tracked = HtmseekPlugin.tracked
+    return skip_gate(:package, "Package", "no git here to compare the gemspec's files with.") unless tracked
+
+    stray = HtmseekPlugin.stray(HtmseekPlugin.packaged, tracked)
+    report_gate(:package, "Package", stray.join("\n"), stray.empty? ? :pass : :fail,
+                ->(*) { stray.empty? ? "every file of the gemspec is tracked by git" : "the gemspec would package what git does not track: #{stray.join(', ')}" })
   end
 
   # The owner's decision of 2026-12-29 for HTMseek, of which this plugin was a folder then: the three

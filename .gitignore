@@ -3,3 +3,6 @@
 /*.gem
 /tmp/
 /*_output.txt
+# What a Mac leaves in a folder, and Obsidian in a vault that somebody opened: neither belongs in the gem
+.DS_Store
+**/.obsidian/workspace*
