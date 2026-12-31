@@ -30,7 +30,8 @@ jobs:
           POSTGRES_PASSWORD: postgres
         ports:
           - 5432:5432
-        options: --health-cmd "pg_isready" --health-interval 10s --health-timeout 5s --health-retries 5
+        # More shared memory than Docker's 64 MB: building the index of the vectors anew asks for a segment of that size
+        options: --shm-size=256mb --health-cmd "pg_isready" --health-interval 10s --health-timeout 5s --health-retries 5
     env:
       RAILS_ENV: test
       HTMSEEK_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/htmseek_test
