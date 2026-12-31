@@ -24,7 +24,7 @@ Gem::Specification.new do |spec|
   }
 
   # test/ is in it: the application's own tests of a website in a collection use the made-up website of test/web_case.rb
-  spec.files         = Dir.chdir(__dir__) { Dir.glob(%w[lib/**/*.rb config/**/*.yml test/**/*.rb README.md CHANGELOG.md LICENSE]) }
+  spec.files         = Dir.chdir(__dir__) { Dir.glob(%w[lib/**/*.rb config/**/*.yml test/**/*.rb docs/manual.md README.md CHANGELOG.md LICENSE]) }
   spec.require_paths = [ "lib" ]
 
   spec.add_dependency "nokogiri", ">= 1.18"

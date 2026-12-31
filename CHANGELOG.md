@@ -6,3 +6,4 @@
 - What it does is unchanged: the pages of one website, found by its sitemap or by following its links, read as text.
 - `Htmseek::Web::VERSION`.
 - `test/names_test.rb`: the plugin and its tests name nothing of the application that is not public.
+- `docs/manual.md`: what the plugin adds to HTMseek, for those who use it. It is in the package.

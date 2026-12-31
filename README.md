@@ -10,6 +10,8 @@ With this plugin a collection can have a website as a source. You give a startin
 
 Pages that only fill when their scripts run, pages with hardly any words, pages that only lead to other pages and pages that ask not to be indexed are not taken, and the reading says why. It is meant for blogs and static sites. How to attach a website, and what to be careful with, is in HTMseek's manual, under *Sources*.
 
+What you see of it in HTMseek, field by field, with every limit and every refusal, is in [the manual of this plugin](docs/manual.md).
+
 ## Which HTMseek
 
 HTMseek is an application and no gem, so this gem cannot name it as a dependency. Version 0.1.0 is built against HTMseek's branch `develop` as of 2026-12-30, the state in which the plugins became gems. It uses only what HTMseek's guide lists as public (`docs/writing-plugins/api.md` there), and `test/names_test.rb` holds it to that.
@@ -89,14 +91,14 @@ CI checks HTMseek out at `develop` beside this repository and runs the same thre
 
 ## Changing it
 
-HTMseek's `Gemfile.lock` names one revision of this gem; `main` may be ahead of it. A change that needs a change of HTMseek too is proved by starting CI by hand against HTMseek's branch, and is merged here first. HTMseek's manual says how, under *Writing plugins > A plugin as a gem*.
+HTMseek's `Gemfile.lock` names one revision of this gem; `main` may be ahead of it. A change that needs a change of HTMseek too is proved by starting CI by hand against HTMseek's branch, and is merged here first. HTMseek's manual says how, under *Writing a plugin > The gem*.
 
 Raise `Htmseek::Web::VERSION` when a change lets the plugin read pages that it refused before: only another version number makes the sources ask for those again, one request for each. A new revision with the same number does not.
 
 ## Releasing
 
 Nothing is released yet. A release is `asgard release` in the owner's workspace, on `main`: every quality gate, the package in `pkg/`, the tag `v<version>`, and the push to rubygems.org.
-HTMseek's manual has the whole procedure and what HTMseek's `Gemfile` does afterwards, under *Writing plugins > Releasing a plugin gem*.
+HTMseek's manual has the whole procedure and what HTMseek's `Gemfile` does afterwards, under *Writing a plugin > The gem*.
 
 ## Licence
 
