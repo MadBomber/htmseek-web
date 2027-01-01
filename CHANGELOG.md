@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (not released)
+## 0.4.0 - 2027-01-01
 
 - The number follows HTMseek's: a plugin has the first two numbers of the HTMseek it is made for, 0.4, which HTMseek has from the htm gem that it is built on. HTMseek does not start with a plugin of another 0.x. The third number is the plugin's own. There was no 0.1.0 to 0.3.x of this gem.
 - The web plugin of HTMseek as a gem of its own. Until now it was the folder `plugins/web` of the application; its history is kept here.
