@@ -10,3 +10,4 @@
 - For those who have the plugin from before: with the new number, each source asks once more, at its next reading, for what it could not take before.
 - `docs/manual.md`: what the plugin adds to HTMseek, for those who use it. It is in the package.
 - `test/installed/`: the tests of HTMseek with this plugin installed, which were in HTMseek (`test/plugins/installed/web`). They are skipped when the plugin is tested on its own.
+- The facet `author` is now `authors`, labelled *Authors*: the key that `htmseek-authors` has for the same people. With both installed a person was two points of the Graph tab, one for each key; now it is one. The list *Authors* beside the results is there where `htmseek-authors` is not installed; where it is, its People panel has them. A search that was saved with `facet.author.<name>` is now `facet.authors.<name>`.

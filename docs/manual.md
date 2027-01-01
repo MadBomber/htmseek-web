@@ -17,10 +17,10 @@ HTMseek's manual is the folder `docs/` of [its repository](https://github.com/Ma
 
 | Place | What you see |
 |---|---|
-| **Plugins** | A card **Website** (`htmseek-web`, source). It lists what you attach (*websites*), the facets *Site, Author*, and, for an administrator, a link to its settings |
+| **Plugins** | A card **Website** (`htmseek-web`, source). It lists what you attach (*websites*), the facets *Site, Authors*, and, for an administrator, a link to its settings |
 | **Sources > Attach a source** | The kind **Website** |
 | **Settings** | A section `web` under *Sources*, headed **Websites** |
-| **Search** | The lists **Site** and **Author** in the column beside the results, in a collection that has a website for a source |
+| **Search** | The lists **Site** and **Authors** in the column beside the results, in a collection that has a website for a source |
 
 ## Attaching a website
 
@@ -114,9 +114,9 @@ The same section holds five settings that the core gives every kind of source: `
 | List | What it holds | Where |
 |---|---|---|
 | **Site** | The name of the site, one value for a page | The column beside the results |
-| **Author** | The names of who wrote a page, any number | The column beside the results |
+| **Authors** | The names of who wrote a page, any number | The column beside the results |
 
-Both are offered in a collection that has a website for a source. A click on a value narrows the search to it, as with every list there. Pages that say nothing of an author have none.
+Both are offered in a collection that has a website for a source. With the plugin `htmseek-authors` the authors are in the **People** panel of a search instead, which counts persons, however their names are written. A click on a value narrows the search to it, as with every list there. Pages that say nothing of an author have none.
 
 ## What a reading costs
 
@@ -195,7 +195,7 @@ In these cases a page is still taken for gone when a link leads to it and the si
 - the Plugins page also names the sources: "The plugin of web sources is not installed: … is not read.";
 - a website in the list of sources has the kind `web`, its next reading reads "plugin not installed", and **Read now** cannot be pressed;
 - the documents that were read stay in the collection;
-- the kind **Website**, the section `web` of the settings, and the lists **Site** and **Author** are not offered.
+- the kind **Website**, the section `web` of the settings, and the lists **Site** and **Authors** are not offered.
 
 The core's manual says that its sources are not read until the plugin is loaded again (the page *Plugins*). Loading it again brings all of this back; the sources are read at their next time.
 
