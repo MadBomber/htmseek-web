@@ -65,6 +65,14 @@ module HtmseekPlugin
   # @return [Array<String>] those that would be packaged and are not tracked
   def self.stray(packaged, tracked) = (packaged - tracked).sort
 
+  # The gemspec names kinds of files. One of another kind, a template or an image, would be missing from the gem,
+  # and nothing would say so before somebody installs it.
+  #
+  # @param packaged [Array<String>] the files of the gemspec
+  # @param tracked [Array<String>] the files that git has
+  # @return [Array<String>] those in the folders that a gem is made of that would not be packaged
+  def self.missed(packaged, tracked) = (tracked.grep(%r{\A(?:lib|app|config|public|test)/}) - packaged).sort
+
   # @return [Array<String>] the files that the gemspec in +here+ names
   def self.packaged(here = HERE) = Dir.chdir(here) { Gem::Specification.load(Dir.glob("*.gemspec").first).files }
 
@@ -113,9 +121,11 @@ class Tasks
     tracked = HtmseekPlugin.tracked
     return skip_gate(:package, "Package", "no git here to compare the gemspec's files with.") unless tracked
 
-    stray = HtmseekPlugin.stray(HtmseekPlugin.packaged, tracked)
-    report_gate(:package, "Package", stray.join("\n"), stray.empty? ? :pass : :fail,
-                ->(*) { stray.empty? ? "every file of the gemspec is tracked by git" : "the gemspec would package what git does not track: #{stray.join(', ')}" })
+    packaged = HtmseekPlugin.packaged
+    wrong = { "would package what git does not track" => HtmseekPlugin.stray(packaged, tracked), "leaves out" => HtmseekPlugin.missed(packaged, tracked) }
+            .reject { |_, files| files.empty? }.map { |what, files| "the gemspec #{what}: #{files.join(', ')}" }
+    report_gate(:package, "Package", wrong.join("\n"), wrong.empty? ? :pass : :fail,
+                ->(*) { wrong.empty? ? "the gemspec has what git tracks, and nothing else" : wrong.join("; ") })
   end
 
   # The owner's decision of 2026-12-29 for HTMseek, of which this plugin was a folder then: the three
