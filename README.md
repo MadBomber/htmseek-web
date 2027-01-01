@@ -1,6 +1,6 @@
 # htmseek-web
 
-Websites as a source for [HTMseek](https://github.com/MadBomber/htmseek), a Rails application that reads documents into an [HTM](https://github.com/MadBomber/htm) memory and lets you search them.
+**This gem is a plugin for [HTMseek](https://github.com/MadBomber/htmseek)**, a Rails application that reads documents into an [HTM](https://github.com/MadBomber/htm) memory and lets you search them. It adds websites as a source.
 
 With this plugin a collection can have a website as a source. You give a starting address, such as `https://example.org/blog/`. That page and those below it are read:
 
