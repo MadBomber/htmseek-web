@@ -89,7 +89,7 @@ No test asks the network: WebMock answers for `example.org`.
 
 The tests of HTMseek with this plugin installed, such as what a second reading does with what was changed or taken away, are in `test/installed/`, and the set runs them. Each file there begins with a guard: in a run of this plugin's own tests it is one skipped test, which says so, and it asks for no database.
 
-CI checks HTMseek out at `develop` beside this repository and runs the same three commands, the second without HTMseek's tests in a browser (`HTMSEEK_BROWSER_TESTS=no`): its Graph tab needs WebGL, which the runner does not have. It runs for every pull request and every push to `main`, once a week, and when it is started by hand, then against any branch of HTMseek (`htmseek_ref`).
+CI checks HTMseek out at `develop` beside this repository and runs the same three commands, the second without HTMseek's tests in a browser (`HTMSEEK_BROWSER_TESTS=no`): they test nothing of this plugin, and a runner without a graphics card is slow to draw the Graph tab. It runs for every pull request and every push to `main`, once a week, and when it is started by hand, then against any branch of HTMseek (`htmseek_ref`).
 
 ## Changing it
 
