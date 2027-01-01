@@ -116,7 +116,7 @@ The same section holds five settings that the core gives every kind of source: `
 | **Site** | The name of the site, one value for a page | The column beside the results |
 | **Authors** | The names of who wrote a page, any number | The column beside the results |
 
-Both are offered in a collection that has a website for a source. A click on a value narrows the search to it, as with every list there. Pages that say nothing of an author have none.
+Both are offered in a collection that has a website for a source. With the plugin `htmseek-authors` the authors are in the **People** panel of a search instead, which counts persons, however their names are written. A click on a value narrows the search to it, as with every list there. Pages that say nothing of an author have none.
 
 ## What a reading costs
 
